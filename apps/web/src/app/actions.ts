@@ -20,6 +20,7 @@ import { createPayment, handleWebhook } from '@/lib/services/payment';
 import { signMockEvent } from '@/lib/payments/mock';
 import { updateSettings } from '@/lib/services/settings';
 import { createApiKey, revokeApiKey } from '@/lib/services/apikeys';
+import { createCoupon, setCouponActive } from '@/lib/services/coupon';
 
 function errMsg(e: unknown, fallback: string): string {
   return e instanceof AppError ? e.message : fallback;
@@ -190,9 +191,10 @@ export async function createOrderAction(formData: FormData) {
   const slug = String(formData.get('slug') ?? '');
   const quantity = Math.max(1, Number(formData.get('quantity') ?? 1));
   const email = String(formData.get('email') ?? '').trim() || undefined;
+  const couponCode = String(formData.get('couponCode') ?? '').trim() || undefined;
   let paymentId: string;
   try {
-    const order = await createOrder({ items: [{ productId, quantity }], email });
+    const order = await createOrder({ items: [{ productId, quantity }], email, couponCode });
     await writeAudit({
       actorType: 'human',
       actorId: email ?? 'guest',
@@ -233,6 +235,43 @@ export async function refundOrderAction(formData: FormData) {
   }
   revalidatePath(`/admin/orders/${orderId}`);
   redirect(`/admin/orders/${orderId}?msg=${encodeURIComponent('订单已退款')}`);
+}
+
+// ---------- coupons ----------
+
+export async function createCouponAction(formData: FormData) {
+  await requireAdmin();
+  const type = String(formData.get('type') ?? 'percent') === 'fixed' ? 'fixed' : 'percent';
+  const rawValue = Number(formData.get('value') ?? 0);
+  // percent uses the number as-is; fixed is entered in yuan → cents
+  const value = type === 'fixed' ? Math.round(rawValue * 100) : Math.round(rawValue);
+  const maxUsesRaw = Number(formData.get('maxUses') ?? 0);
+  const expiresRaw = String(formData.get('expiresAt') ?? '').trim();
+  try {
+    await createCoupon({
+      code: String(formData.get('code') ?? ''),
+      type,
+      value,
+      maxUses: maxUsesRaw > 0 ? maxUsesRaw : null,
+      expiresAt: expiresRaw ? new Date(expiresRaw) : null,
+    });
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: 'coupon.create', riskLevel: 'medium' });
+  } catch (e) {
+    redirect(`/admin/coupons?err=${encodeURIComponent(errMsg(e, '创建失败'))}`);
+  }
+  redirect(`/admin/coupons?msg=${encodeURIComponent('优惠码已创建')}`);
+}
+
+export async function toggleCouponAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get('id') ?? '');
+  const active = String(formData.get('active') ?? '') === '1';
+  try {
+    await setCouponActive(id, active);
+  } catch (e) {
+    redirect(`/admin/coupons?err=${encodeURIComponent(errMsg(e, '操作失败'))}`);
+  }
+  redirect(`/admin/coupons?msg=${encodeURIComponent(active ? '已启用' : '已停用')}`);
 }
 
 // ---------- settings & api keys ----------

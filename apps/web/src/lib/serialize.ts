@@ -33,6 +33,8 @@ export function orderDTO(o: OrderWithRel) {
     status: o.status,
     totalCents: o.totalCents,
     total: money(o.totalCents),
+    discountCents: o.discountCents,
+    couponCode: o.couponCode,
     currency: o.currency,
     delivered: Boolean(o.delivery),
     deliveredCount: o.delivery?.itemIds.length ?? 0,

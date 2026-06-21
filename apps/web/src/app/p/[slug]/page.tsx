@@ -61,8 +61,10 @@ export default async function ProductPage({
               min={1}
               max={product.availableStock}
             />
-            <label className="label">邮箱（选填，用于接收订单凭据）</label>
+            <label className="label">邮箱（选填,用于接收订单凭据）</label>
             <input className="input" type="email" name="email" placeholder="you@example.com" />
+            <label className="label">优惠码（选填）</label>
+            <input className="input" name="couponCode" placeholder="如有优惠码请填写" />
             <div style={{ marginTop: 16 }}>
               <button className="btn btn-primary" type="submit">
                 创建订单

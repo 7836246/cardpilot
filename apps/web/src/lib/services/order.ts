@@ -2,10 +2,12 @@ import { prisma, Prisma, decryptPayload, type Delivery, type Order, type OrderSt
 import { Errors } from '../errors';
 import { genOrderNo, genQueryToken } from '../ids';
 import { checkLowStockAfterDelivery, notifyOrderDelivered } from './notification';
+import { validateCoupon } from './coupon';
 
 export interface CreateOrderInput {
   items: { productId: string; quantity?: number }[];
   email?: string;
+  couponCode?: string;
 }
 
 export async function createOrder(input: CreateOrderInput) {
@@ -30,27 +32,47 @@ export async function createOrder(input: CreateOrderInput) {
     }),
   );
 
-  const totalCents = resolved.reduce((sum, r) => sum + r.product.priceCents * r.qty, 0);
+  const subtotalCents = resolved.reduce((sum, r) => sum + r.product.priceCents * r.qty, 0);
   const currency = resolved[0]!.product.currency;
 
-  const order = await prisma.order.create({
-    data: {
-      orderNo: genOrderNo(),
-      email: input.email ?? null,
-      status: 'pending',
-      totalCents,
-      currency,
-      queryToken: genQueryToken(),
-      items: {
-        create: resolved.map((r) => ({
-          productId: r.product.id,
-          productName: r.product.name,
-          unitCents: r.product.priceCents,
-          quantity: r.qty,
-        })),
+  let discountCents = 0;
+  let couponCode: string | null = null;
+  let couponId: string | null = null;
+  if (input.couponCode?.trim()) {
+    const v = await validateCoupon(input.couponCode, subtotalCents);
+    discountCents = v.discountCents;
+    couponCode = v.coupon.code;
+    couponId = v.coupon.id;
+  }
+  const totalCents = Math.max(0, subtotalCents - discountCents);
+
+  const order = await prisma.$transaction(async (tx) => {
+    if (couponId) {
+      // Increment then verify — if this pushed us over maxUses, roll back.
+      const c = await tx.coupon.update({ where: { id: couponId }, data: { usedCount: { increment: 1 } } });
+      if (c.maxUses !== null && c.usedCount > c.maxUses) throw Errors.validation('优惠码已用完');
+    }
+    return tx.order.create({
+      data: {
+        orderNo: genOrderNo(),
+        email: input.email ?? null,
+        status: 'pending',
+        totalCents,
+        discountCents,
+        couponCode,
+        currency,
+        queryToken: genQueryToken(),
+        items: {
+          create: resolved.map((r) => ({
+            productId: r.product.id,
+            productName: r.product.name,
+            unitCents: r.product.priceCents,
+            quantity: r.qty,
+          })),
+        },
       },
-    },
-    include: { items: true },
+      include: { items: true },
+    });
   });
   return order;
 }
