@@ -34,7 +34,7 @@ export async function createPayment(orderId: string, providerName: string): Prom
 
 export interface WebhookOutcome {
   duplicate: boolean;
-  status?: 'succeeded' | 'failed';
+  status?: 'succeeded' | 'failed' | 'ignored';
 }
 
 /**
@@ -73,12 +73,13 @@ export async function handleWebhook(
       where: { orderId: evt.orderId, status: 'pending' },
       data: { status: 'succeeded', rawCallback: payload },
     });
-  } else {
+  } else if (evt.status === 'failed') {
     await prisma.payment.updateMany({
       where: { orderId: evt.orderId, status: 'pending' },
       data: { status: 'failed', rawCallback: payload },
     });
   }
+  // status 'ignored' → recorded for idempotency/audit, but no state change.
   await prisma.webhookEvent.updateMany({
     where: { provider: providerName, eventId: evt.eventId },
     data: { processed: true },

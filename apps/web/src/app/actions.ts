@@ -203,7 +203,8 @@ export async function createOrderAction(formData: FormData) {
       resourceId: order.id,
       riskLevel: 'low',
     });
-    const payment = await createPayment(order.id, 'mock');
+    const provider = process.env.DEFAULT_PAYMENT_PROVIDER || 'mock';
+    const payment = await createPayment(order.id, provider);
     paymentId = payment.paymentId;
   } catch (e) {
     redirect(`/p/${slug}?err=${encodeURIComponent(errMsg(e, '下单失败'))}`);

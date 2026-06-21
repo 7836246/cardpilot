@@ -14,7 +14,9 @@ export interface WebhookResult {
   ok: boolean;
   eventId: string;
   orderId: string;
-  status: 'succeeded' | 'failed';
+  // 'ignored' = a valid event we acknowledge but don't act on (e.g. a Stripe
+  // event type other than checkout.session.completed).
+  status: 'succeeded' | 'failed' | 'ignored';
   reason?: string;
 }
 

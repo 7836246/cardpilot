@@ -10,7 +10,9 @@ export async function POST(req: Request, ctx: Ctx) {
   try {
     const { provider } = await ctx.params;
     const rawBody = await req.text();
-    const signature = req.headers.get('x-cardpilot-signature');
+    // Stripe signs via `stripe-signature`; the mock provider uses our own header.
+    const signature =
+      req.headers.get('stripe-signature') ?? req.headers.get('x-cardpilot-signature');
     const result = await handleWebhook(provider, rawBody, signature);
     return apiOk(result);
   } catch (e) {
