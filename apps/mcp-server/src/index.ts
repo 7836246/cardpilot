@@ -65,6 +65,27 @@ server.tool(
   async ({ idOrNo }) => toToolResult(await apiGet(`/api/orders/${encodeURIComponent(idOrNo)}`)),
 );
 
+server.tool(
+  'cardpilot_metrics',
+  '运营指标：商品/订单/库存计数、数据库延迟、运行时长。',
+  {},
+  async () => toToolResult(await apiGet('/api/system/metrics')),
+);
+
+server.tool(
+  'cardpilot_low_stock',
+  '列出可用库存已达预警阈值的商品（需补货）。',
+  {},
+  async () => toToolResult(await apiGet('/api/products/low-stock')),
+);
+
+server.tool(
+  'cardpilot_coupon_list',
+  '列出优惠码及其用量/有效期/状态。',
+  {},
+  async () => toToolResult(await apiGet('/api/coupons')),
+);
+
 // ---- write tools (require a write-scoped API key; medium/high risk needs confirmation) ----
 // Two-step flow: call without confirmation_token → returns a preview +
 // confirmation_token; after the USER approves, call again with the token to execute.

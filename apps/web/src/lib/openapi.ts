@@ -80,6 +80,15 @@ export function buildOpenApiSpec(baseUrl: string) {
       '/api/audit-logs': {
         get: { summary: '审计日志（读）', responses: { '200': { description: 'ok' } } },
       },
+      '/api/system/metrics': {
+        get: { summary: '运营指标（读）', security: [{ apiKey: [] }], responses: { '200': { description: 'ok' } } },
+      },
+      '/api/products/low-stock': {
+        get: { summary: '低库存商品（读）', security: [{ apiKey: [] }], responses: { '200': { description: 'ok' } } },
+      },
+      '/api/coupons': {
+        get: { summary: '优惠码列表（读）', security: [{ apiKey: [] }], responses: { '200': { description: 'ok' } } },
+      },
       '/api/payments': {
         post: { summary: '创建支付意图（公开，返回 payUrl）', responses: { '201': { description: 'created' } } },
       },
