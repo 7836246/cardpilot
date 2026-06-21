@@ -1,28 +1,55 @@
 import Link from 'next/link';
+import type { ProductStatus } from '@cardpilot/db';
 import { requireAdminPage } from '@/lib/auth';
-import { listProducts } from '@/lib/services/product';
+import { countProducts, listProducts } from '@/lib/services/product';
 import { createProductAction } from '@/app/actions';
 import { ProductStatusBadge } from '@/components/badges';
+import { Pager } from '@/components/pager';
 import { yuan } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
+const PAGE_SIZE = 20;
+const STATUSES: (ProductStatus | '')[] = ['', 'draft', 'published', 'unpublished', 'archived'];
+
 export default async function AdminProducts({
   searchParams,
 }: {
-  searchParams: Promise<{ err?: string; msg?: string }>;
+  searchParams: Promise<{ err?: string; msg?: string; q?: string; status?: string; page?: string }>;
 }) {
   await requireAdminPage();
-  const { err, msg } = await searchParams;
-  const products = await listProducts();
+  const sp = await searchParams;
+  const q = sp.q?.trim() || undefined;
+  const status = (sp.status as ProductStatus) || undefined;
+  const page = Math.max(1, Number(sp.page ?? 1));
+
+  const opts = { search: q, status };
+  const [products, total] = await Promise.all([
+    listProducts({ ...opts, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+    countProducts(opts),
+  ]);
 
   return (
     <div className="container">
       <h1>商品</h1>
-      {err && <div className="notice error">{err}</div>}
-      {msg && <div className="notice success">{msg}</div>}
+      {sp.err && <div className="notice error">{sp.err}</div>}
+      {sp.msg && <div className="notice success">{sp.msg}</div>}
 
       <div className="card">
+        <form method="get" className="row" style={{ marginBottom: 14 }}>
+          <input className="input" name="q" defaultValue={q ?? ''} placeholder="搜索名称 / slug" style={{ flex: 1, minWidth: 180 }} />
+          <select className="select" name="status" defaultValue={status ?? ''} style={{ width: 150 }}>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s === '' ? '全部状态' : s}
+              </option>
+            ))}
+          </select>
+          <button className="btn" type="submit">
+            筛选
+          </button>
+        </form>
+
         <table className="table">
           <thead>
             <tr>
@@ -37,7 +64,7 @@ export default async function AdminProducts({
             {products.length === 0 && (
               <tr>
                 <td colSpan={5} className="muted">
-                  还没有商品，使用下方表单创建。
+                  没有匹配的商品。
                 </td>
               </tr>
             )}
@@ -61,6 +88,7 @@ export default async function AdminProducts({
             ))}
           </tbody>
         </table>
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} query={{ q, status }} />
       </div>
 
       <div className="card">

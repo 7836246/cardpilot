@@ -17,18 +17,39 @@ async function attachStock(products: Product[]): Promise<ProductWithStock[]> {
   return products.map((p) => ({ ...p, availableStock: stockMap.get(p.id) ?? 0 }));
 }
 
-export async function listProducts(opts: {
+export interface ListProductsOpts {
   status?: ProductStatus;
   publishedOnly?: boolean;
-} = {}): Promise<ProductWithStock[]> {
+  search?: string;
+  skip?: number;
+  take?: number;
+}
+
+function productWhere(opts: ListProductsOpts): Prisma.ProductWhereInput {
   const where: Prisma.ProductWhereInput = {};
   if (opts.publishedOnly) where.status = 'published';
   else if (opts.status) where.status = opts.status;
+  if (opts.search?.trim()) {
+    where.OR = [
+      { name: { contains: opts.search.trim(), mode: 'insensitive' } },
+      { slug: { contains: opts.search.trim(), mode: 'insensitive' } },
+    ];
+  }
+  return where;
+}
+
+export async function listProducts(opts: ListProductsOpts = {}): Promise<ProductWithStock[]> {
   const products = await prisma.product.findMany({
-    where,
+    where: productWhere(opts),
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    skip: opts.skip,
+    take: opts.take,
   });
   return attachStock(products);
+}
+
+export async function countProducts(opts: ListProductsOpts = {}): Promise<number> {
+  return prisma.product.count({ where: productWhere(opts) });
 }
 
 export async function getProduct(idOrSlug: string): Promise<ProductWithStock> {

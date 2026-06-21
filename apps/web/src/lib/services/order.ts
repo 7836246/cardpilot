@@ -1,4 +1,4 @@
-import { prisma, decryptPayload, type Delivery, type Order, type OrderStatus } from '@cardpilot/db';
+import { prisma, Prisma, decryptPayload, type Delivery, type Order, type OrderStatus } from '@cardpilot/db';
 import { Errors } from '../errors';
 import { genOrderNo, genQueryToken } from '../ids';
 
@@ -138,13 +138,37 @@ export async function getOrder(idOrNo: string) {
   return order;
 }
 
-export async function listOrders(opts: { status?: OrderStatus; take?: number } = {}) {
+export interface ListOrdersOpts {
+  status?: OrderStatus;
+  search?: string;
+  skip?: number;
+  take?: number;
+}
+
+function orderWhere(opts: ListOrdersOpts): Prisma.OrderWhereInput {
+  const where: Prisma.OrderWhereInput = {};
+  if (opts.status) where.status = opts.status;
+  if (opts.search?.trim()) {
+    where.OR = [
+      { orderNo: { contains: opts.search.trim(), mode: 'insensitive' } },
+      { email: { contains: opts.search.trim(), mode: 'insensitive' } },
+    ];
+  }
+  return where;
+}
+
+export async function listOrders(opts: ListOrdersOpts = {}) {
   return prisma.order.findMany({
-    where: opts.status ? { status: opts.status } : {},
+    where: orderWhere(opts),
     orderBy: { createdAt: 'desc' },
+    skip: opts.skip,
     take: opts.take ?? 100,
     include: { items: true, delivery: true },
   });
+}
+
+export async function countOrders(opts: ListOrdersOpts = {}): Promise<number> {
+  return prisma.order.count({ where: orderWhere(opts) });
 }
 
 export interface RevealedDelivery {
