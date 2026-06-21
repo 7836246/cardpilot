@@ -10,10 +10,14 @@ import {
   destroyAdminSession,
   requireAdmin,
 } from '@/lib/auth';
+import { randomUUID } from 'node:crypto';
+import { prisma } from '@cardpilot/db';
 import { writeAudit } from '@/lib/audit';
 import { createProduct, setProductStatus, updateProduct } from '@/lib/services/product';
 import { importInventory } from '@/lib/services/inventory';
 import { createOrder, markOrderPaid } from '@/lib/services/order';
+import { createPayment, handleWebhook } from '@/lib/services/payment';
+import { signMockEvent } from '@/lib/payments/mock';
 
 function errMsg(e: unknown, fallback: string): string {
   return e instanceof AppError ? e.message : fallback;
@@ -178,7 +182,7 @@ export async function createOrderAction(formData: FormData) {
   const slug = String(formData.get('slug') ?? '');
   const quantity = Math.max(1, Number(formData.get('quantity') ?? 1));
   const email = String(formData.get('email') ?? '').trim() || undefined;
-  let token: string;
+  let paymentId: string;
   try {
     const order = await createOrder({ items: [{ productId, quantity }], email });
     await writeAudit({
@@ -189,9 +193,32 @@ export async function createOrderAction(formData: FormData) {
       resourceId: order.id,
       riskLevel: 'low',
     });
-    token = order.queryToken;
+    const payment = await createPayment(order.id, 'mock');
+    paymentId = payment.paymentId;
   } catch (e) {
     redirect(`/p/${slug}?err=${encodeURIComponent(errMsg(e, '下单失败'))}`);
   }
-  redirect(`/order/${token}`);
+  redirect(`/pay/${paymentId}`);
+}
+
+/** Simulate the buyer completing (or failing) a mock payment, then land them on the order page. */
+export async function payMockAction(formData: FormData) {
+  const paymentId = String(formData.get('paymentId') ?? '');
+  const fail = String(formData.get('fail') ?? '') === '1';
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
+  if (!payment) redirect('/');
+
+  const body = JSON.stringify({
+    eventId: `evt_${randomUUID()}`,
+    orderId: payment.orderId,
+    paymentId: payment.id,
+    status: fail ? 'failed' : 'succeeded',
+  });
+  try {
+    await handleWebhook('mock', body, signMockEvent(body));
+  } catch (e) {
+    redirect(`/pay/${paymentId}?err=${encodeURIComponent(errMsg(e, '支付处理失败'))}`);
+  }
+  const order = await prisma.order.findUnique({ where: { id: payment.orderId } });
+  redirect(order ? `/order/${order.queryToken}` : '/');
 }
