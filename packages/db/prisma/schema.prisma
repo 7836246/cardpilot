@@ -1,0 +1,224 @@
+// CardPilot data model — MVP closed loop.
+// Money is stored as integer minor units (cents) to avoid float drift.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProductStatus {
+  draft
+  published
+  unpublished
+  archived
+}
+
+enum DeliveryType {
+  card_key
+  account
+  link
+  text
+  file
+  custom_payload
+}
+
+enum InventoryStatus {
+  available
+  reserved
+  delivered
+  invalid
+  refunded
+}
+
+enum OrderStatus {
+  pending
+  paid
+  delivering
+  delivered
+  failed
+  cancelled
+  refunded
+}
+
+enum DeliveryStatus {
+  pending
+  success
+  failed
+}
+
+enum ActorType {
+  human
+  api_key
+  mcp_agent
+  cli
+  system
+  scheduled_task
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+  dangerous
+}
+
+model Product {
+  id           String        @id @default(cuid())
+  name         String
+  slug         String        @unique
+  description  String?
+  priceCents   Int
+  currency     String        @default("CNY")
+  status       ProductStatus @default(draft)
+  deliveryType DeliveryType  @default(card_key)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  inventoryItems   InventoryItem[]
+  inventoryBatches InventoryBatch[]
+  orderItems       OrderItem[]
+
+  @@index([status])
+  @@index([sortOrder])
+  @@map("products")
+}
+
+model InventoryBatch {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  note      String?
+  total     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  items InventoryItem[]
+
+  @@index([productId])
+  @@map("inventory_batches")
+}
+
+model InventoryItem {
+  id          String          @id @default(cuid())
+  productId   String
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  batchId     String?
+  batch       InventoryBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  // AES-256-GCM encrypted payload, format: ivB64:tagB64:cipherB64
+  payloadEnc  String
+  // sha256(plaintext) — dedupe within a product
+  fingerprint String
+  status      InventoryStatus @default(available)
+  orderId     String?
+  order       Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  deliveredAt DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([productId, fingerprint])
+  @@index([productId, status])
+  @@index([orderId])
+  @@map("inventory_items")
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  orderNo     String      @unique
+  email       String?
+  status      OrderStatus @default(pending)
+  totalCents  Int
+  currency    String      @default("CNY")
+  // opaque token a buyer uses to look up the order on the storefront
+  queryToken  String      @unique
+  paidAt      DateTime?
+  deliveredAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  items          OrderItem[]
+  delivery       Delivery?
+  inventoryItems InventoryItem[]
+
+  @@index([status])
+  @@index([email])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product @relation(fields: [productId], references: [id])
+  productName String
+  unitCents   Int
+  quantity    Int     @default(1)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model Delivery {
+  id        String         @id @default(cuid())
+  // one delivery per order — the structural guarantee against double-delivery
+  orderId   String         @unique
+  order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    DeliveryStatus @default(success)
+  itemIds   String[]
+  note      String?
+  createdAt DateTime       @default(now())
+
+  @@map("deliveries")
+}
+
+model AuditLog {
+  id             String    @id @default(cuid())
+  actorType      ActorType
+  actorId        String?
+  action         String
+  resourceType   String?
+  resourceId     String?
+  riskLevel      RiskLevel @default(low)
+  ok             Boolean   @default(true)
+  inputSnapshot  Json?
+  resultSnapshot Json?
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime  @default(now())
+
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  name       String
+  // sha256 of the raw key; the raw key is shown only once at creation
+  keyHash    String    @unique
+  prefix     String
+  scope      String    @default("read")
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@map("api_keys")
+}
+
+model IdempotencyKey {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  method     String
+  path       String
+  statusCode Int
+  response   Json
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}

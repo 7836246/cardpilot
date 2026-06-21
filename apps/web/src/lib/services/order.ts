@@ -1,0 +1,183 @@
+import { prisma, decryptPayload, type Delivery, type Order, type OrderStatus } from '@cardpilot/db';
+import { Errors } from '../errors';
+import { genOrderNo, genQueryToken } from '../ids';
+
+export interface CreateOrderInput {
+  items: { productId: string; quantity?: number }[];
+  email?: string;
+}
+
+export async function createOrder(input: CreateOrderInput) {
+  if (!input.items?.length) throw Errors.validation('订单至少包含一个商品');
+
+  // Resolve products and validate they are sellable. Prices come from the
+  // server, never from the client.
+  const resolved = await Promise.all(
+    input.items.map(async (line) => {
+      const qty = line.quantity ?? 1;
+      if (!Number.isInteger(qty) || qty < 1) throw Errors.validation('数量必须为正整数');
+      const product = await prisma.product.findUnique({ where: { id: line.productId } });
+      if (!product) throw Errors.notFound(`商品不存在: ${line.productId}`);
+      if (product.status !== 'published') {
+        throw Errors.invalidState(`商品未上架，无法下单: ${product.name}`);
+      }
+      const available = await prisma.inventoryItem.count({
+        where: { productId: product.id, status: 'available' },
+      });
+      if (available < qty) throw Errors.inventoryNotEnough(product.id, available, qty);
+      return { product, qty };
+    }),
+  );
+
+  const totalCents = resolved.reduce((sum, r) => sum + r.product.priceCents * r.qty, 0);
+  const currency = resolved[0]!.product.currency;
+
+  const order = await prisma.order.create({
+    data: {
+      orderNo: genOrderNo(),
+      email: input.email ?? null,
+      status: 'pending',
+      totalCents,
+      currency,
+      queryToken: genQueryToken(),
+      items: {
+        create: resolved.map((r) => ({
+          productId: r.product.id,
+          productName: r.product.name,
+          unitCents: r.product.priceCents,
+          quantity: r.qty,
+        })),
+      },
+    },
+    include: { items: true },
+  });
+  return order;
+}
+
+/**
+ * Mark an order paid and trigger delivery. Idempotent: calling it again on an
+ * already-paid/delivered order does NOT deliver twice.
+ */
+export async function markOrderPaid(orderId: string): Promise<Delivery> {
+  const order = await prisma.order.findUnique({ where: { id: orderId } });
+  if (!order) throw Errors.notFound('订单不存在');
+
+  const PAID_OR_BEYOND: OrderStatus[] = ['paid', 'delivering', 'delivered'];
+  if (order.status === 'pending') {
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { status: 'paid', paidAt: new Date() },
+    });
+  } else if (!PAID_OR_BEYOND.includes(order.status)) {
+    throw Errors.invalidState(`订单状态 ${order.status} 不能标记为已支付`);
+  }
+
+  return reserveAndDeliver(order.id);
+}
+
+/**
+ * Atomically reserve inventory and create the delivery for a paid order.
+ *
+ * Concurrency safety:
+ *  - SELECT ... FOR UPDATE SKIP LOCKED ensures two concurrent deliveries never
+ *    grab the same inventory row.
+ *  - Delivery.orderId is UNIQUE, so at most one delivery row can exist per order.
+ *  - The early return on an existing delivery makes the whole call idempotent.
+ */
+export async function reserveAndDeliver(orderId: string): Promise<Delivery> {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { items: true, delivery: true },
+    });
+    if (!order) throw Errors.notFound('订单不存在');
+    if (order.delivery) return order.delivery; // already delivered — idempotent
+    if (order.status !== 'paid' && order.status !== 'delivering') {
+      throw Errors.invalidState(`订单状态 ${order.status} 不能发货`);
+    }
+
+    await tx.order.update({ where: { id: order.id }, data: { status: 'delivering' } });
+
+    const deliveredItemIds: string[] = [];
+    for (const line of order.items) {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM inventory_items
+        WHERE "productId" = ${line.productId} AND status = 'available'
+        ORDER BY "createdAt" ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT ${line.quantity}
+      `;
+      if (rows.length < line.quantity) {
+        throw Errors.inventoryNotEnough(line.productId, rows.length, line.quantity);
+      }
+      const ids = rows.map((r) => r.id);
+      await tx.inventoryItem.updateMany({
+        where: { id: { in: ids } },
+        data: { status: 'delivered', orderId: order.id, deliveredAt: new Date() },
+      });
+      deliveredItemIds.push(...ids);
+    }
+
+    const delivery = await tx.delivery.create({
+      data: { orderId: order.id, status: 'success', itemIds: deliveredItemIds },
+    });
+    await tx.order.update({
+      where: { id: order.id },
+      data: { status: 'delivered', deliveredAt: new Date() },
+    });
+    return delivery;
+  });
+}
+
+export async function getOrder(idOrNo: string) {
+  const order = await prisma.order.findFirst({
+    where: { OR: [{ id: idOrNo }, { orderNo: idOrNo }] },
+    include: { items: true, delivery: true },
+  });
+  if (!order) throw Errors.notFound('订单不存在');
+  return order;
+}
+
+export async function listOrders(opts: { status?: OrderStatus; take?: number } = {}) {
+  return prisma.order.findMany({
+    where: opts.status ? { status: opts.status } : {},
+    orderBy: { createdAt: 'desc' },
+    take: opts.take ?? 100,
+    include: { items: true, delivery: true },
+  });
+}
+
+export interface RevealedDelivery {
+  orderNo: string;
+  status: OrderStatus;
+  items: { id: string; payload: string }[];
+}
+
+/**
+ * Reveal decrypted delivered payloads. ONLY for: the buyer holding the order's
+ * queryToken, or an authenticated admin. Never exposed to read-only MCP tools.
+ */
+export async function revealDeliveredPayloads(order: {
+  id: string;
+  orderNo: string;
+  status: OrderStatus;
+}): Promise<RevealedDelivery> {
+  const items = await prisma.inventoryItem.findMany({
+    where: { orderId: order.id, status: 'delivered' },
+    orderBy: { deliveredAt: 'asc' },
+  });
+  return {
+    orderNo: order.orderNo,
+    status: order.status,
+    items: items.map((it) => ({ id: it.id, payload: decryptPayload(it.payloadEnc) })),
+  };
+}
+
+export async function getOrderByQueryToken(token: string) {
+  const order = await prisma.order.findUnique({
+    where: { queryToken: token },
+    include: { items: true, delivery: true },
+  });
+  if (!order) throw Errors.notFound('订单不存在或查询令牌无效');
+  return order;
+}
