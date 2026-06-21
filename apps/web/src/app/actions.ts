@@ -1,0 +1,197 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import type { DeliveryType } from '@cardpilot/db';
+import { AppError } from '@/lib/errors';
+import {
+  checkAdminCredentials,
+  createAdminSession,
+  destroyAdminSession,
+  requireAdmin,
+} from '@/lib/auth';
+import { writeAudit } from '@/lib/audit';
+import { createProduct, setProductStatus, updateProduct } from '@/lib/services/product';
+import { importInventory } from '@/lib/services/inventory';
+import { createOrder, markOrderPaid } from '@/lib/services/order';
+
+function errMsg(e: unknown, fallback: string): string {
+  return e instanceof AppError ? e.message : fallback;
+}
+
+// ---------- auth ----------
+
+export async function loginAction(formData: FormData) {
+  const username = String(formData.get('username') ?? '');
+  const password = String(formData.get('password') ?? '');
+  if (!checkAdminCredentials(username, password)) {
+    await writeAudit({ actorType: 'human', actorId: username, action: 'admin.login', ok: false });
+    redirect('/admin/login?error=1');
+  }
+  await createAdminSession();
+  await writeAudit({ actorType: 'human', actorId: username, action: 'admin.login', ok: true });
+  redirect('/admin');
+}
+
+export async function logoutAction() {
+  await destroyAdminSession();
+  redirect('/admin/login');
+}
+
+// ---------- products ----------
+
+export async function createProductAction(formData: FormData) {
+  await requireAdmin();
+  const name = String(formData.get('name') ?? '').trim();
+  const priceYuan = Number(formData.get('price') ?? 0);
+  const description = String(formData.get('description') ?? '').trim() || undefined;
+  const deliveryType = (String(formData.get('deliveryType') ?? 'card_key') || 'card_key') as DeliveryType;
+
+  let productId: string;
+  try {
+    const product = await createProduct({
+      name,
+      priceCents: Math.round(priceYuan * 100),
+      description,
+      deliveryType,
+    });
+    productId = product.id;
+    await writeAudit({
+      actorType: 'human',
+      actorId: 'admin',
+      action: 'product.create',
+      resourceType: 'product',
+      resourceId: product.id,
+      riskLevel: 'medium',
+    });
+  } catch (e) {
+    redirect(`/admin/products?err=${encodeURIComponent(errMsg(e, '创建商品失败'))}`);
+  }
+  revalidatePath('/admin/products');
+  redirect(`/admin/products/${productId}`);
+}
+
+export async function updateProductAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get('id') ?? '');
+  const name = String(formData.get('name') ?? '').trim();
+  const priceYuan = Number(formData.get('price') ?? 0);
+  const description = String(formData.get('description') ?? '').trim() || null;
+  try {
+    await updateProduct(id, { name, priceCents: Math.round(priceYuan * 100), description });
+    await writeAudit({
+      actorType: 'human',
+      actorId: 'admin',
+      action: 'product.update',
+      resourceType: 'product',
+      resourceId: id,
+      riskLevel: 'medium',
+    });
+  } catch (e) {
+    redirect(`/admin/products/${id}?err=${encodeURIComponent(errMsg(e, '更新失败'))}`);
+  }
+  revalidatePath(`/admin/products/${id}`);
+  redirect(`/admin/products/${id}?msg=${encodeURIComponent('已保存')}`);
+}
+
+export async function transitionProductAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get('id') ?? '');
+  const action = String(formData.get('action') ?? '') as 'publish' | 'unpublish' | 'archive';
+  try {
+    await setProductStatus(id, action);
+    await writeAudit({
+      actorType: 'human',
+      actorId: 'admin',
+      action: `product.${action}`,
+      resourceType: 'product',
+      resourceId: id,
+      riskLevel: 'medium',
+    });
+  } catch (e) {
+    redirect(`/admin/products/${id}?err=${encodeURIComponent(errMsg(e, '操作失败'))}`);
+  }
+  revalidatePath(`/admin/products/${id}`);
+  revalidatePath('/admin/products');
+  redirect(`/admin/products/${id}?msg=${encodeURIComponent('状态已更新')}`);
+}
+
+// ---------- inventory ----------
+
+export async function importInventoryAction(formData: FormData) {
+  await requireAdmin();
+  const productId = String(formData.get('productId') ?? '');
+  const text = String(formData.get('items') ?? '');
+  const note = String(formData.get('note') ?? '').trim() || undefined;
+  try {
+    const result = await importInventory({ productId, items: text.split(/\r?\n/), note });
+    await writeAudit({
+      actorType: 'human',
+      actorId: 'admin',
+      action: 'inventory.import',
+      resourceType: 'product',
+      resourceId: productId,
+      riskLevel: 'medium',
+      result,
+    });
+    revalidatePath(`/admin/products/${productId}`);
+    redirect(
+      `/admin/products/${productId}?msg=${encodeURIComponent(
+        `导入成功 ${result.imported} 条，跳过重复 ${result.skippedDuplicates} 条`,
+      )}`,
+    );
+  } catch (e) {
+    if (e instanceof AppError) {
+      redirect(`/admin/products/${productId}?err=${encodeURIComponent(e.message)}`);
+    }
+    throw e;
+  }
+}
+
+// ---------- orders ----------
+
+export async function markPaidAction(formData: FormData) {
+  await requireAdmin();
+  const orderId = String(formData.get('orderId') ?? '');
+  try {
+    await markOrderPaid(orderId);
+    await writeAudit({
+      actorType: 'human',
+      actorId: 'admin',
+      action: 'order.mark_paid',
+      resourceType: 'order',
+      resourceId: orderId,
+      riskLevel: 'high',
+    });
+  } catch (e) {
+    redirect(`/admin/orders/${orderId}?err=${encodeURIComponent(errMsg(e, '操作失败'))}`);
+  }
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath('/admin/orders');
+  redirect(`/admin/orders/${orderId}?msg=${encodeURIComponent('已标记支付并发货')}`);
+}
+
+// ---------- storefront ----------
+
+export async function createOrderAction(formData: FormData) {
+  const productId = String(formData.get('productId') ?? '');
+  const slug = String(formData.get('slug') ?? '');
+  const quantity = Math.max(1, Number(formData.get('quantity') ?? 1));
+  const email = String(formData.get('email') ?? '').trim() || undefined;
+  let token: string;
+  try {
+    const order = await createOrder({ items: [{ productId, quantity }], email });
+    await writeAudit({
+      actorType: 'human',
+      actorId: email ?? 'guest',
+      action: 'order.create',
+      resourceType: 'order',
+      resourceId: order.id,
+      riskLevel: 'low',
+    });
+    token = order.queryToken;
+  } catch (e) {
+    redirect(`/p/${slug}?err=${encodeURIComponent(errMsg(e, '下单失败'))}`);
+  }
+  redirect(`/order/${token}`);
+}

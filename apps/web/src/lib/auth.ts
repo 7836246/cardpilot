@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma, hashApiKey, type ActorType } from '@cardpilot/db';
 import { env } from './env';
@@ -56,6 +57,11 @@ export async function isAdmin(): Promise<boolean> {
 
 export async function requireAdmin(): Promise<void> {
   if (!(await isAdmin())) throw Errors.unauthorized('需要管理员登录');
+}
+
+/** Page-level guard: redirect to the login page when not authenticated. */
+export async function requireAdminPage(): Promise<void> {
+  if (!(await isAdmin())) redirect('/admin/login');
 }
 
 export interface Actor {
