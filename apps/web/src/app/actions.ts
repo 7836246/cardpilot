@@ -13,8 +13,8 @@ import {
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@cardpilot/db';
 import { writeAudit } from '@/lib/audit';
-import { createProduct, setProductStatus, updateProduct } from '@/lib/services/product';
-import { importInventory } from '@/lib/services/inventory';
+import { bulkSetStatus, createProduct, setProductStatus, updateProduct } from '@/lib/services/product';
+import { importInventory, invalidateAvailable } from '@/lib/services/inventory';
 import { cancelOrder, createOrder, markOrderPaid, refundOrder } from '@/lib/services/order';
 import { createPayment, handleWebhook } from '@/lib/services/payment';
 import { signMockEvent } from '@/lib/payments/mock';
@@ -105,6 +105,36 @@ export async function updateProductAction(formData: FormData) {
   }
   revalidatePath(`/admin/products/${id}`);
   redirect(`/admin/products/${id}?msg=${encodeURIComponent('已保存')}`);
+}
+
+export async function bulkProductAction(formData: FormData) {
+  await requireAdmin();
+  const ids = formData.getAll('ids').map(String).filter(Boolean);
+  const action = String(formData.get('bulkAction') ?? '') as 'publish' | 'unpublish' | 'archive';
+  if (ids.length === 0) redirect(`/admin/products?err=${encodeURIComponent('未选择商品')}`);
+  let n = 0;
+  try {
+    n = await bulkSetStatus(ids, action);
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: `product.bulk_${action}`, riskLevel: 'medium', input: { count: ids.length } });
+  } catch (e) {
+    redirect(`/admin/products?err=${encodeURIComponent(errMsg(e, '批量操作失败'))}`);
+  }
+  revalidatePath('/admin/products');
+  redirect(`/admin/products?msg=${encodeURIComponent(`已批量处理 ${n} 个商品`)}`);
+}
+
+export async function bulkInvalidateInventoryAction(formData: FormData) {
+  await requireAdmin();
+  const productId = String(formData.get('productId') ?? '');
+  try {
+    const r = await invalidateAvailable(productId);
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: 'inventory.invalidate', resourceType: 'product', resourceId: productId, riskLevel: 'high', result: r });
+    revalidatePath(`/admin/products/${productId}`);
+    redirect(`/admin/products/${productId}?msg=${encodeURIComponent(`已作废 ${r.invalidated} 条可用库存`)}`);
+  } catch (e) {
+    if (e instanceof AppError) redirect(`/admin/products/${productId}?err=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
 }
 
 export async function transitionProductAction(formData: FormData) {

@@ -71,6 +71,16 @@ export interface InventorySummary {
   refunded: number;
 }
 
+/** Mark all currently-available inventory of a product as invalid (e.g. pull a bad batch). */
+export async function invalidateAvailable(productId: string): Promise<{ invalidated: number }> {
+  await getProduct(productId);
+  const res = await prisma.inventoryItem.updateMany({
+    where: { productId, status: 'available' },
+    data: { status: 'invalid' },
+  });
+  return { invalidated: res.count };
+}
+
 export async function inventorySummary(productId: string): Promise<InventorySummary> {
   await getProduct(productId);
   const grouped = await prisma.inventoryItem.groupBy({

@@ -4,6 +4,7 @@ import { requireAdminPage } from '@/lib/auth';
 import { getProduct, type ProductWithStock } from '@/lib/services/product';
 import { inventorySummary } from '@/lib/services/inventory';
 import {
+  bulkInvalidateInventoryAction,
   importInventoryAction,
   transitionProductAction,
   updateProductAction,
@@ -102,6 +103,14 @@ export default async function AdminProductDetail({
               </tr>
             </tbody>
           </table>
+          {summary.available > 0 && (
+            <form action={bulkInvalidateInventoryAction} style={{ marginTop: 8 }}>
+              <input type="hidden" name="productId" value={product.id} />
+              <button className="btn btn-sm btn-danger" type="submit">
+                作废全部可用库存（{summary.available}）
+              </button>
+            </form>
+          )}
         </div>
 
         <div className="card">

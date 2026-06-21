@@ -150,3 +150,11 @@ export async function setProductStatus(id: string, action: keyof typeof TRANSITI
   await getProduct(id);
   return prisma.product.update({ where: { id }, data: { status: target } });
 }
+
+export async function bulkSetStatus(ids: string[], action: keyof typeof TRANSITIONS): Promise<number> {
+  const target = TRANSITIONS[action];
+  if (!target) throw Errors.validation(`未知的状态操作: ${action}`);
+  if (ids.length === 0) throw Errors.validation('未选择商品');
+  const res = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { status: target } });
+  return res.count;
+}

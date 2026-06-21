@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ProductStatus } from '@cardpilot/db';
 import { requireAdminPage } from '@/lib/auth';
 import { countProducts, listProducts } from '@/lib/services/product';
-import { createProductAction } from '@/app/actions';
+import { bulkProductAction, createProductAction } from '@/app/actions';
 import { ProductStatusBadge } from '@/components/badges';
 import { Pager } from '@/components/pager';
 import { yuan } from '@/lib/format';
@@ -55,44 +55,63 @@ export default async function AdminProducts({
           </button>
         </form>
 
-        <table className="table">
-          <thead>
-            <tr>
-              <th>名称</th>
-              <th>价格</th>
-              <th>库存</th>
-              <th>状态</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {products.length === 0 && (
+        <form action={bulkProductAction}>
+          <table className="table">
+            <thead>
               <tr>
-                <td colSpan={5} className="muted">
-                  没有匹配的商品。
-                </td>
+                <th></th>
+                <th>名称</th>
+                <th>价格</th>
+                <th>库存</th>
+                <th>状态</th>
+                <th></th>
               </tr>
-            )}
-            {products.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  <Link href={`/admin/products/${p.id}`}>{p.name}</Link>
-                  <div className="muted small mono">{p.slug}</div>
-                </td>
-                <td>{yuan(p.priceCents, p.currency)}</td>
-                <td>{p.availableStock}</td>
-                <td>
-                  <ProductStatusBadge status={p.status} />
-                </td>
-                <td className="right">
-                  <Link className="btn btn-sm" href={`/admin/products/${p.id}`}>
-                    管理
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {products.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="muted">
+                    没有匹配的商品。
+                  </td>
+                </tr>
+              )}
+              {products.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <input type="checkbox" name="ids" value={p.id} aria-label={`选择 ${p.name}`} />
+                  </td>
+                  <td>
+                    <Link href={`/admin/products/${p.id}`}>{p.name}</Link>
+                    <div className="muted small mono">{p.slug}</div>
+                  </td>
+                  <td>{yuan(p.priceCents, p.currency)}</td>
+                  <td>{p.availableStock}</td>
+                  <td>
+                    <ProductStatusBadge status={p.status} />
+                  </td>
+                  <td className="right">
+                    <Link className="btn btn-sm" href={`/admin/products/${p.id}`}>
+                      管理
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {products.length > 0 && (
+            <div className="row" style={{ marginTop: 10 }}>
+              <span className="muted small">选中后批量：</span>
+              <select className="select" name="bulkAction" defaultValue="publish" style={{ width: 130 }}>
+                <option value="publish">上架</option>
+                <option value="unpublish">下架</option>
+                <option value="archive">归档</option>
+              </select>
+              <button className="btn btn-sm" type="submit">
+                应用
+              </button>
+            </div>
+          )}
+        </form>
         <Pager page={page} pageSize={PAGE_SIZE} total={total} query={{ q, status }} />
       </div>
 
