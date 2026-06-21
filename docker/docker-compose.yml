@@ -1,0 +1,42 @@
+# CardPilot — one-command self-host (Postgres + Web).
+#   cd docker && docker compose up --build
+# Then open http://localhost:3100  (admin: admin / admin123)
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: cardpilot
+      POSTGRES_PASSWORD: cardpilot
+      POSTGRES_DB: cardpilot
+    volumes:
+      - cardpilot-db:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cardpilot -d cardpilot"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://cardpilot:cardpilot@db:5432/cardpilot?schema=public
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin123
+      SESSION_SECRET: change-me-in-production-please-32chars
+      INVENTORY_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      APP_BASE_URL: http://localhost:3100
+      CARDPILOT_API_BASE_URL: http://localhost:3100
+      CARDPILOT_API_KEY: ck_dev_readonly_key
+      NODE_ENV: production
+    ports:
+      - "3100:3100"
+
+volumes:
+  cardpilot-db:

@@ -65,6 +65,13 @@ export async function requireAdminPage(): Promise<void> {
 }
 
 export interface Actor {
+  type: ActorType | 'anonymous';
+  id: string;
+  scope?: string;
+}
+
+/** An actor that has passed an auth guard — never anonymous. */
+export interface AuthedActor {
   type: ActorType;
   id: string;
   scope?: string;
@@ -90,17 +97,17 @@ export async function resolveActor(req: Request): Promise<Actor> {
 }
 
 /** Read access: admin session OR any valid API key. */
-export async function requireRead(req: Request): Promise<Actor> {
+export async function requireRead(req: Request): Promise<AuthedActor> {
   const actor = await resolveActor(req);
   if (actor.type === 'anonymous') throw Errors.unauthorized('需要管理员登录或有效的 API Key');
-  return actor;
+  return actor as AuthedActor;
 }
 
 /** Write access (MVP): admin only. API keys are read-only in this phase. */
-export async function requireWrite(req: Request): Promise<Actor> {
+export async function requireWrite(req: Request): Promise<AuthedActor> {
   const actor = await resolveActor(req);
   if (actor.type !== 'human') {
     throw Errors.forbidden('当前阶段写操作仅限管理员；API Key 为只读');
   }
-  return actor;
+  return actor as AuthedActor;
 }

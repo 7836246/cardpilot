@@ -12,6 +12,80 @@ CardPilot 是一个 AI-native 的开源虚拟商品交付系统（俗称发卡�
 CardPilot = 开源发卡系统 + AI 可操作协议 + 受控自动化工具层
 ```
 
+## 快速开始
+
+### 方式一：Docker（一条命令自托管）
+
+```bash
+cd docker
+docker compose up --build
+```
+
+启动后访问 <http://localhost:3100>，管理后台默认账号 `admin / admin123`。
+首次启动会自动建表、灌入一个示例商品与 10 条库存。
+
+### 方式二：本地开发
+
+需要 Node ≥ 20、pnpm、一个 PostgreSQL（可用 Docker 起一个）。
+
+```bash
+# 1. 安装依赖
+pnpm install
+
+# 2. 准备环境变量
+cp .env.example .env        # 按需修改；默认连本机 5433 端口的 Postgres
+
+# 3. 起一个 Postgres（如果还没有）
+docker run -d --name cardpilot-pg \
+  -e POSTGRES_USER=cardpilot -e POSTGRES_PASSWORD=cardpilot -e POSTGRES_DB=cardpilot \
+  -p 5433:5432 postgres:17-alpine
+
+# 4. 建表 + 灌示例数据
+pnpm db:migrate
+pnpm db:seed
+
+# 5. 启动 Web（管理后台 + 店面 + OpenAPI）
+pnpm dev                    # http://localhost:3100
+```
+
+MCP Server（给 Claude Code / Codex / Cursor 等 Agent 用）：
+
+```bash
+pnpm --filter @cardpilot/mcp-server start          # 启动只读 MCP（需 Web 已运行）
+pnpm --filter @cardpilot/mcp-server test:client    # 自测：列出工具并调用
+```
+
+接入方式见 [apps/mcp-server/README.md](apps/mcp-server/README.md) 与根目录 [.mcp.json](.mcp.json)。
+
+### 试一下完整闭环
+
+后台「商品 → 导入库存 → 上架」，店面下单，回到后台订单详情点「标记已支付并发货」，
+店面订单页即可看到卡密。OpenAPI 文档见 <http://localhost:3100/api/openapi.json>。
+
+## 项目结构
+
+```text
+apps/
+  web/          Next.js：管理后台 + 店面 + OpenAPI（route handlers）
+  mcp-server/   独立 stdio MCP Server（只读，经 OpenAPI 调用，不碰数据库）
+packages/
+  db/           Prisma schema + 客户端 + AES-256-GCM 库存加密 + seed
+adapters/       各 AI 平台接入说明（Skills Adapter）
+docker/         Dockerfile + docker-compose.yml
+docs/           technical-plan.md 等
+```
+
+## 当前实现状态（0.1 / MVP）
+
+已完成并经端到端验证：
+
+- ✅ 发卡闭环：建商品 → 导入库存 → 下单 → 标记支付 → **自动发货** → 凭令牌查单取卡密
+- ✅ 库存**原子占用** + 发货**幂等**（重复支付不重复发货，已验证）
+- ✅ OpenAPI（统一响应规范 + Idempotency-Key + API Key 鉴权）
+- ✅ 只读 **MCP Server**（6 个工具，Claude Code / Codex / Cursor 可接入）
+- ✅ 管理后台 + 店面 UI + 审计日志
+- ⏳ 后续（0.2/0.3）：真实支付渠道、CLI、MCP 写操作 + 风险确认流
+
 ## 项目定位
 
 CardPilot 不是“给传统发卡后台加一个聊天框”，也不是“让 AI 拿着 root 权限随便执行命令”。
