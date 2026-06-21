@@ -1,6 +1,6 @@
 // Re-export the generated Prisma client (types + enums + namespace) and a shared singleton.
 export * from '../generated/client/index.js';
-export * from './crypto.js';
+export * from './crypto';
 
 import { PrismaClient } from '../generated/client/index.js';
 
