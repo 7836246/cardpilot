@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: cardpilot
+          POSTGRES_PASSWORD: cardpilot
+          POSTGRES_DB: cardpilot
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U cardpilot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://cardpilot:cardpilot@localhost:5433/cardpilot?schema=public
+      INVENTORY_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      SESSION_SECRET: "ci-only-secret-change-me-please-32chars"
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin123
+      APP_BASE_URL: http://localhost:3100
+      CARDPILOT_API_BASE_URL: http://localhost:3100
+      CARDPILOT_API_KEY: ck_dev_readonly_key
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test (closed-loop invariants)
+        run: pnpm test
+
+      - name: Build web
+        run: pnpm --filter @cardpilot/web build
