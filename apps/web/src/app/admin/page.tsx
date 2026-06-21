@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { prisma } from '@cardpilot/db';
 import { requireAdminPage } from '@/lib/auth';
 import { listLowStock } from '@/lib/services/product';
+import { revenueTrend } from '@/lib/services/analytics';
+import { RevenueChart } from '@/components/chart';
 import { yuan } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +28,9 @@ export default async function Dashboard() {
     prisma.inventoryItem.count({ where: { status: 'available' } }),
     listLowStock(),
   ]);
+  const trend = await revenueTrend(14);
+  const trendRevenue = trend.reduce((s, d) => s + d.revenueCents, 0);
+  const trendOrders = trend.reduce((s, d) => s + d.orderCount, 0);
 
   return (
     <div className="container">
@@ -36,6 +41,16 @@ export default async function Dashboard() {
         <Stat n={orders} l="订单总数" />
         <Stat n={pending} l="待支付订单" />
         <Stat n={delivered} l="已发货订单" />
+      </div>
+
+      <div className="card">
+        <div className="row spread">
+          <h3 style={{ margin: 0 }}>近 14 天营收</h3>
+          <span className="muted small">
+            {yuan(trendRevenue)} · {trendOrders} 单
+          </span>
+        </div>
+        <RevenueChart data={trend} />
       </div>
 
       {lowStock.length > 0 && (
