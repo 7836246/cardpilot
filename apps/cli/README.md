@@ -22,6 +22,9 @@ config set-url <url>             设置 API 地址
 config set-key <apiKey>          设置只读 API Key
 login -u <user> -p <pass>        管理员登录（保存会话，用于写操作）
 health                           健康检查
+metrics                          运营指标（计数 / DB 延迟 / 运行时长）
+db backup [-o <file>]            pg_dump 备份（本地，需 DATABASE_URL）
+db restore <file>                pg_restore 恢复（会覆盖现有数据）
 product list [--status <s>]      商品列表
 product create -n <name> -p <yuan> [-d <desc>] [--publish]
 product publish <id>             上架

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
 import { api, fail, login } from './client.js';
@@ -61,6 +62,53 @@ program
     const r = await api('GET', '/api/system/health');
     if (!r.ok) fail(r);
     console.log(`✓ ${r.json.service} ${r.json.status} (db=${r.json.db}, v${r.json.version})`);
+  });
+
+program
+  .command('metrics')
+  .description('运营指标（计数、DB 延迟、运行时长）')
+  .action(async () => {
+    const r = await api('GET', '/api/system/metrics');
+    if (!r.ok) fail(r);
+    console.log(JSON.stringify(r.json, null, 2));
+  });
+
+// ---------- backup / restore (local, needs DATABASE_URL + pg client tools) ----------
+
+const db = program.command('db').description('数据库备份/恢复（本地执行，需 DATABASE_URL 与 pg_dump/psql）');
+db.command('backup')
+  .description('用 pg_dump 备份数据库')
+  .option('-o, --out <file>', '输出文件')
+  .action((opts: { out?: string }) => {
+    const url = process.env.DATABASE_URL;
+    if (!url) {
+      console.error('✗ 需要环境变量 DATABASE_URL');
+      process.exit(1);
+    }
+    const out = opts.out ?? `cardpilot-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.dump`;
+    try {
+      execFileSync('pg_dump', ['--format=custom', '--file', out, url], { stdio: 'inherit' });
+      console.log(`✓ 备份已保存到 ${out}`);
+    } catch {
+      console.error('✗ 备份失败（请确认已安装 pg_dump 且 DATABASE_URL 可连）');
+      process.exit(1);
+    }
+  });
+db.command('restore <file>')
+  .description('用 pg_restore 恢复数据库（会覆盖现有数据）')
+  .action((file: string) => {
+    const url = process.env.DATABASE_URL;
+    if (!url) {
+      console.error('✗ 需要环境变量 DATABASE_URL');
+      process.exit(1);
+    }
+    try {
+      execFileSync('pg_restore', ['--clean', '--if-exists', '--no-owner', '--dbname', url, file], { stdio: 'inherit' });
+      console.log('✓ 已恢复');
+    } catch {
+      console.error('✗ 恢复失败（请确认已安装 pg_restore 且备份文件有效）');
+      process.exit(1);
+    }
   });
 
 // ---------- products ----------
