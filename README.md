@@ -67,27 +67,51 @@ pnpm --filter @cardpilot/mcp-server test:client    # 自测：列出工具并调
 ```text
 apps/
   web/          Next.js：管理后台 + 店面 + OpenAPI（route handlers）
-  mcp-server/   独立 stdio MCP Server（只读，经 OpenAPI 调用，不碰数据库）
+  mcp-server/   独立 stdio MCP Server（经 OpenAPI 调用，不碰数据库）
+  cli/          命令行工具（统一走 OpenAPI；含运维任务/备份）
 packages/
   db/           Prisma schema + 客户端 + AES-256-GCM 库存加密 + seed
 adapters/       各 AI 平台接入说明（Skills Adapter）
+e2e/            Playwright 浏览器端到端测试
 docker/         Dockerfile + docker-compose.yml
 docs/           technical-plan.md 等
 ```
 
-## 当前实现状态（0.1 / MVP）
+## 已实现功能
 
-已完成并经端到端验证：
+经端到端验证、并有自动化测试覆盖的能力：
 
-- ✅ 发卡闭环：建商品 → 导入库存 → 下单 → 标记支付 → **自动发货** → 凭令牌查单取卡密
-- ✅ 库存**原子占用** + 发货**幂等**（重复支付不重复发货，已验证）
-- ✅ OpenAPI（统一响应规范 + Idempotency-Key + API Key 鉴权）
-- ✅ **MCP Server**（6 读 + 3 写工具；写操作走风险确认流程；Claude Code / Codex / Cursor 可接入）
-- ✅ 管理后台 + 店面 UI + 审计日志
-- ✅ **CLI**（apps/cli，统一走 OpenAPI）
-- ✅ 自动化测试（Vitest，闭环不变量）+ CI（GitHub Actions）
-- ✅ **风险分级 + 确认令牌**（dry-run 预览 → 确认执行；写权限 API Key）
-- ⏳ 后续：真实支付渠道、CLI 更多命令、单次使用确认令牌、多商品类型
+**发卡核心**
+- ✅ 完整闭环：建商品 → 导入库存 → 下单 → 支付 → **自动发货** → 凭令牌取卡密
+- ✅ 库存**原子占用**（`FOR UPDATE SKIP LOCKED`）+ 发货**幂等**（重复/并发支付不重复发货）
+- ✅ 库存 AES-256-GCM 加密落库；明文永不进审计/导出/MCP
+- ✅ 订单取消、退款（已发货卡密标记 refunded，不回流可售）、超时自动过期清理
+
+**支付**
+- ✅ 支付提供商抽象 + 幂等 webhook（唯一约束防重放）
+- ✅ Mock 渠道（演示自助支付）+ **Stripe 渠道**（env 网关、Checkout + 签名校验）
+
+**营销 / 运营**
+- ✅ 优惠码（百分比/定额、用量上限、有效期，下单服务端计价 + 原子用量守卫）
+- ✅ 低库存预警（看板组件 + 跨阈值告警）
+- ✅ 发货通知（Mock 邮件 + 商户出站签名 webhook）
+- ✅ 看板营收/订单 14 天趋势（内联 SVG）
+- ✅ 列表分页/搜索/筛选、批量上下架、批量作废库存、CSV 导出
+
+**协议层（三协议，统一受控核心）**
+- ✅ OpenAPI（统一响应规范 + Idempotency-Key + API Key 鉴权）+ `/docs`（Swagger UI）
+- ✅ **MCP Server**（9 读 + 3 写工具；写操作走 dry-run 预览 → 确认令牌；Claude Code / Codex / Cursor 可接入）
+- ✅ **CLI**（商品/库存/订单/指标/运维任务/数据库备份恢复）
+
+**平台 / 运维**
+- ✅ 店铺设置、API Key 管理（创建只显示一次 + 吊销）
+- ✅ 公开接口限流（429）、安全响应头、请求体大小限制
+- ✅ 审计日志（脱敏）、`/api/system/metrics` 指标、健康检查
+- ✅ Docker Compose 一键自托管；Vitest 测试套件 + Playwright e2e + GitHub Actions CI
+
+**当前阶段约定**
+- 写操作仅限管理员或写权限 API Key；危险操作默认禁止
+- 确认令牌为无状态 HMAC（5 分钟、绑定参数）；后续可加单次使用语义
 
 ## 项目定位
 
@@ -421,16 +445,15 @@ Claude Code / Codex 能通过 MCP 查询到这个商品和库存概况
 
 ## 开发状态
 
-CardPilot 目前处于早期设计阶段。
+发卡核心闭环、三协议（OpenAPI / MCP / CLI）、支付与运营功能均已实现并有测试覆盖（见上方「已实现功能」）。
 
-当前优先级：
+后续方向：
 
-1. 确定核心数据模型
-2. 确定 OpenAPI 边界
-3. 确定 MCP 工具集合
-4. 搭建最小发卡系统 Core
-5. 完成商品、库存、订单、发货闭环
-6. 完成第一个 AI Agent 可操作版本
+1. 真实支付渠道扩展（易支付等）与对账
+2. 多商品类型 / 规格、库存批次管理增强
+3. 团队 / 多租户与细粒度权限
+4. 单次使用确认令牌、更完善的风控
+5. 插件机制与更多通知渠道（真实 SMTP / IM）
 
 ## 贡献方向
 
