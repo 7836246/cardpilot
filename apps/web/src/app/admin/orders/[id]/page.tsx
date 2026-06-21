@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireAdminPage } from '@/lib/auth';
 import { getOrder, revealDeliveredPayloads } from '@/lib/services/order';
 import { listOrderNotifications } from '@/lib/services/notification';
-import { markPaidAction } from '@/app/actions';
+import { cancelOrderAction, markPaidAction, refundOrderAction } from '@/app/actions';
 import { OrderStatusBadge } from '@/components/badges';
 import { fmtDate, yuan } from '@/lib/format';
 
@@ -79,10 +79,33 @@ export default async function AdminOrderDetail({
           <p className="muted small">
             标记为已支付将立即触发自动发货（占用库存、生成发货记录）。此操作幂等，重复点击不会重复发货。
           </p>
-          <form action={markPaidAction}>
+          <div className="row">
+            <form action={markPaidAction}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <button className="btn btn-primary" type="submit">
+                标记已支付并发货
+              </button>
+            </form>
+            <form action={cancelOrderAction}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <button className="btn btn-danger" type="submit">
+                取消订单
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {(order.status === 'delivered' || order.status === 'paid') && (
+        <div className="card">
+          <h3>退款</h3>
+          <p className="muted small">
+            退款后订单标记为已退款；已发货的卡密将标记为 refunded，<strong>不会重新回到可售库存</strong>（密钥已暴露给买家）。
+          </p>
+          <form action={refundOrderAction}>
             <input type="hidden" name="orderId" value={order.id} />
-            <button className="btn btn-primary" type="submit">
-              标记已支付并发货
+            <button className="btn btn-danger" type="submit">
+              退款
             </button>
           </form>
         </div>

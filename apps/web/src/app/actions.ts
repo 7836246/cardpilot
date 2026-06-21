@@ -15,7 +15,7 @@ import { prisma } from '@cardpilot/db';
 import { writeAudit } from '@/lib/audit';
 import { createProduct, setProductStatus, updateProduct } from '@/lib/services/product';
 import { importInventory } from '@/lib/services/inventory';
-import { createOrder, markOrderPaid } from '@/lib/services/order';
+import { cancelOrder, createOrder, markOrderPaid, refundOrder } from '@/lib/services/order';
 import { createPayment, handleWebhook } from '@/lib/services/payment';
 import { signMockEvent } from '@/lib/payments/mock';
 import { updateSettings } from '@/lib/services/settings';
@@ -207,6 +207,32 @@ export async function createOrderAction(formData: FormData) {
     redirect(`/p/${slug}?err=${encodeURIComponent(errMsg(e, '下单失败'))}`);
   }
   redirect(`/pay/${paymentId}`);
+}
+
+export async function cancelOrderAction(formData: FormData) {
+  await requireAdmin();
+  const orderId = String(formData.get('orderId') ?? '');
+  try {
+    await cancelOrder(orderId);
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: 'order.cancel', resourceType: 'order', resourceId: orderId, riskLevel: 'high' });
+  } catch (e) {
+    redirect(`/admin/orders/${orderId}?err=${encodeURIComponent(errMsg(e, '取消失败'))}`);
+  }
+  revalidatePath(`/admin/orders/${orderId}`);
+  redirect(`/admin/orders/${orderId}?msg=${encodeURIComponent('订单已取消')}`);
+}
+
+export async function refundOrderAction(formData: FormData) {
+  await requireAdmin();
+  const orderId = String(formData.get('orderId') ?? '');
+  try {
+    await refundOrder(orderId);
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: 'order.refund', resourceType: 'order', resourceId: orderId, riskLevel: 'high' });
+  } catch (e) {
+    redirect(`/admin/orders/${orderId}?err=${encodeURIComponent(errMsg(e, '退款失败'))}`);
+  }
+  revalidatePath(`/admin/orders/${orderId}`);
+  redirect(`/admin/orders/${orderId}?msg=${encodeURIComponent('订单已退款')}`);
 }
 
 // ---------- settings & api keys ----------

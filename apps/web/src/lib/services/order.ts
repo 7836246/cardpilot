@@ -134,6 +134,40 @@ export async function reserveAndDeliver(orderId: string): Promise<Delivery> {
   });
 }
 
+/** Cancel a still-unpaid order. Idempotent. */
+export async function cancelOrder(orderId: string) {
+  const order = await prisma.order.findUnique({ where: { id: orderId } });
+  if (!order) throw Errors.notFound('订单不存在');
+  if (order.status === 'cancelled') return order;
+  if (order.status !== 'pending') throw Errors.invalidState('只能取消待支付订单');
+  return prisma.order.update({ where: { id: orderId }, data: { status: 'cancelled' } });
+}
+
+/**
+ * Refund a paid/delivered order. Delivered inventory items are marked `refunded`
+ * — NOT returned to `available`, since their secrets were already revealed to the
+ * buyer and must never be resold. Idempotent.
+ */
+export async function refundOrder(orderId: string) {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id: orderId } });
+    if (!order) throw Errors.notFound('订单不存在');
+    if (order.status === 'refunded') return order;
+    if (order.status !== 'delivered' && order.status !== 'paid') {
+      throw Errors.invalidState('只能退款已支付或已发货的订单');
+    }
+    await tx.inventoryItem.updateMany({
+      where: { orderId, status: 'delivered' },
+      data: { status: 'refunded' },
+    });
+    await tx.payment.updateMany({
+      where: { orderId, status: 'succeeded' },
+      data: { status: 'refunded' },
+    });
+    return tx.order.update({ where: { id: orderId }, data: { status: 'refunded' } });
+  });
+}
+
 export async function getOrder(idOrNo: string) {
   const order = await prisma.order.findFirst({
     where: { OR: [{ id: idOrNo }, { orderNo: idOrNo }] },
