@@ -80,6 +80,18 @@ export function buildOpenApiSpec(baseUrl: string) {
       '/api/audit-logs': {
         get: { summary: '审计日志（读）', responses: { '200': { description: 'ok' } } },
       },
+      '/api/payments': {
+        post: { summary: '创建支付意图（公开，返回 payUrl）', responses: { '201': { description: 'created' } } },
+      },
+      '/api/payments/webhook/{provider}': {
+        post: { summary: '支付渠道回调（验签、幂等）', parameters: [pathParam('provider')], responses: { '200': { description: 'ok' } } },
+      },
+      '/api/export/orders': {
+        get: { summary: '导出订单 CSV（管理员）', responses: { '200': { description: 'csv' } } },
+      },
+      '/api/export/inventory': {
+        get: { summary: '导出库存 CSV（管理员）', responses: { '200': { description: 'csv' } } },
+      },
     },
   };
 }

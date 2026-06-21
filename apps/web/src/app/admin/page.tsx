@@ -75,8 +75,11 @@ export default async function Dashboard() {
           <Link className="btn" href="/admin/audit">
             审计日志
           </Link>
+          <Link className="btn" href="/docs">
+            API 文档
+          </Link>
           <Link className="btn" href="/api/openapi.json">
-            OpenAPI
+            OpenAPI JSON
           </Link>
         </div>
       </div>
