@@ -1,10 +1,12 @@
 import Link from 'next/link';
+import { getSettings } from '@/lib/services/settings';
 
-export function StoreHeader() {
+export async function StoreHeader() {
+  const settings = await getSettings();
   return (
     <div className="topbar">
       <Link href="/" className="brand">
-        Card<span>Pilot</span>
+        {settings.storeName}
       </Link>
       <nav>
         <Link href="/">商店</Link>

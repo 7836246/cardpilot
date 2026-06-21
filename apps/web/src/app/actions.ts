@@ -18,6 +18,8 @@ import { importInventory } from '@/lib/services/inventory';
 import { createOrder, markOrderPaid } from '@/lib/services/order';
 import { createPayment, handleWebhook } from '@/lib/services/payment';
 import { signMockEvent } from '@/lib/payments/mock';
+import { updateSettings } from '@/lib/services/settings';
+import { createApiKey, revokeApiKey } from '@/lib/services/apikeys';
 
 function errMsg(e: unknown, fallback: string): string {
   return e instanceof AppError ? e.message : fallback;
@@ -199,6 +201,65 @@ export async function createOrderAction(formData: FormData) {
     redirect(`/p/${slug}?err=${encodeURIComponent(errMsg(e, '下单失败'))}`);
   }
   redirect(`/pay/${paymentId}`);
+}
+
+// ---------- settings & api keys ----------
+
+export async function updateSettingsAction(formData: FormData) {
+  await requireAdmin();
+  try {
+    await updateSettings({
+      storeName: String(formData.get('storeName') ?? ''),
+      currency: String(formData.get('currency') ?? ''),
+      contactEmail: String(formData.get('contactEmail') ?? ''),
+    });
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: 'settings.update', riskLevel: 'low' });
+  } catch (e) {
+    redirect(`/admin/settings?err=${encodeURIComponent(errMsg(e, '保存失败'))}`);
+  }
+  redirect(`/admin/settings?msg=${encodeURIComponent('设置已保存')}`);
+}
+
+export async function createApiKeyAction(formData: FormData) {
+  await requireAdmin();
+  const name = String(formData.get('name') ?? '');
+  const scope = String(formData.get('scope') ?? 'read') === 'write' ? 'write' : 'read';
+  let rawKey: string;
+  try {
+    const created = await createApiKey(name, scope);
+    rawKey = created.rawKey;
+    await writeAudit({
+      actorType: 'human',
+      actorId: 'admin',
+      action: 'apikey.create',
+      resourceType: 'api_key',
+      resourceId: created.id,
+      riskLevel: 'high',
+    });
+  } catch (e) {
+    redirect(`/admin/settings?err=${encodeURIComponent(errMsg(e, '创建失败'))}`);
+  }
+  // Show the raw key once (it is not recoverable later).
+  redirect(`/admin/settings?newkey=${encodeURIComponent(rawKey)}`);
+}
+
+export async function revokeApiKeyAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get('id') ?? '');
+  try {
+    await revokeApiKey(id);
+    await writeAudit({
+      actorType: 'human',
+      actorId: 'admin',
+      action: 'apikey.revoke',
+      resourceType: 'api_key',
+      resourceId: id,
+      riskLevel: 'high',
+    });
+  } catch (e) {
+    redirect(`/admin/settings?err=${encodeURIComponent(errMsg(e, '吊销失败'))}`);
+  }
+  redirect(`/admin/settings?msg=${encodeURIComponent('已吊销')}`);
 }
 
 /** Simulate the buyer completing (or failing) a mock payment, then land them on the order page. */

@@ -249,6 +249,16 @@ model Payment {
   @@map("payments")
 }
 
+model Setting {
+  id           String   @id @default("default")
+  storeName    String   @default("CardPilot")
+  currency     String   @default("CNY")
+  contactEmail String?
+  updatedAt    DateTime @updatedAt @default(now())
+
+  @@map("settings")
+}
+
 model WebhookEvent {
   id        String   @id @default(cuid())
   provider  String
