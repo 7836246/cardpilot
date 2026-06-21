@@ -7,20 +7,35 @@
 CardPilot 是一个 AI-native 的开源虚拟商品交付系统（发卡系统）。它把商品、库存、订单、支付、
 发货统一收敛到 CardPilot Core，并通过 OpenAPI 与 MCP 对外暴露**受控**能力。
 
-## 你可以做什么（当前 MVP：只读）
+## 你可以做什么
 
-通过 MCP 工具读取系统状态：
+**读取（任意有效 API Key）：**
 
 - `cardpilot_system_health` — 健康检查
 - `cardpilot_product_list` / `cardpilot_product_get` — 查看商品与库存数
 - `cardpilot_inventory_summary` — 查看库存概况
 - `cardpilot_order_list` / `cardpilot_order_get` — 查看订单（不含明文卡密）
 
+**写入（需要写权限 API Key，且中/高风险需确认）：**
+
+- `cardpilot_product_create` — 创建商品（中风险）
+- `cardpilot_product_publish` — 上架 / 下架（中风险）
+- `cardpilot_inventory_import` — 导入库存（中风险）
+
+### 写操作的确认流程（必须遵守）
+
+1. 先**不带** `confirmation_token` 调用写工具 → 返回 `requires_confirmation: true`、`risk_level`、`preview` 和一个 `confirmation_token`（此时**未执行**）。
+2. 把 `preview` 清楚地展示给用户，说明将发生什么。
+3. **得到用户明确同意后**，用**完全相同的参数** + `confirmation_token` 再次调用 → 才会真正执行。
+4. 令牌 5 分钟有效、与参数绑定：改了参数或超时都会失效，需要重新走一遍。
+
 ## 你不可以做什么（硬边界）
 
 - ❌ 不能直接访问数据库或执行 SQL / Shell
 - ❌ 不能读取库存或订单中的**明文卡密**（仅买家凭查询令牌可见）
-- ❌ 当前阶段不能执行写操作（创建/上架/导入/发货）——这些将在 0.3 配合**风险确认**开放
+- ❌ 不能跳过确认令牌直接执行中/高风险写操作
+- ❌ 不能执行“危险”级操作（清库/删库等，默认禁止）
+- ❌ 不能标记订单支付 / 发货（属于管理员或支付回调职责）
 - ❌ 不能绕过权限或确认机制
 
 ## 工作方式建议

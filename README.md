@@ -82,9 +82,12 @@ docs/           technical-plan.md 等
 - ✅ 发卡闭环：建商品 → 导入库存 → 下单 → 标记支付 → **自动发货** → 凭令牌查单取卡密
 - ✅ 库存**原子占用** + 发货**幂等**（重复支付不重复发货，已验证）
 - ✅ OpenAPI（统一响应规范 + Idempotency-Key + API Key 鉴权）
-- ✅ 只读 **MCP Server**（6 个工具，Claude Code / Codex / Cursor 可接入）
+- ✅ **MCP Server**（6 读 + 3 写工具；写操作走风险确认流程；Claude Code / Codex / Cursor 可接入）
 - ✅ 管理后台 + 店面 UI + 审计日志
-- ⏳ 后续（0.2/0.3）：真实支付渠道、CLI、MCP 写操作 + 风险确认流
+- ✅ **CLI**（apps/cli，统一走 OpenAPI）
+- ✅ 自动化测试（Vitest，闭环不变量）+ CI（GitHub Actions）
+- ✅ **风险分级 + 确认令牌**（dry-run 预览 → 确认执行；写权限 API Key）
+- ⏳ 后续：真实支付渠道、CLI 更多命令、单次使用确认令牌、多商品类型
 
 ## 项目定位
 

@@ -15,15 +15,30 @@ const transport = new StdioClientTransport({
 const client = new Client({ name: 'cardpilot-test-client', version: '0.0.0' });
 await client.connect(transport);
 
+function text(r: unknown): string {
+  return (r as { content: { text: string }[] }).content[0]?.text ?? '';
+}
+
 const { tools } = await client.listTools();
 console.log('TOOLS:', tools.map((t) => t.name).join(', '));
 
 const health = await client.callTool({ name: 'cardpilot_system_health', arguments: {} });
-console.log('HEALTH:', JSON.stringify((health as { content: { text: string }[] }).content[0]?.text));
+console.log('HEALTH:', text(health).replace(/\s+/g, ' ').slice(0, 80));
 
-const list = await client.callTool({ name: 'cardpilot_product_list', arguments: { status: 'published' } });
-const listText = (list as { content: { text: string }[] }).content[0]?.text ?? '';
-console.log('PRODUCTS:', listText.slice(0, 300));
+// --- write tool two-step flow: dry-run (no token) → confirm (with token) ---
+const dry = await client.callTool({
+  name: 'cardpilot_product_create',
+  arguments: { name: 'MCP 写工具商品', priceCents: 2500 },
+});
+const dryJson = JSON.parse(text(dry));
+console.log('STEP1 requires_confirmation:', dryJson.requires_confirmation, '| risk:', dryJson.risk_level);
+
+const confirmed = await client.callTool({
+  name: 'cardpilot_product_create',
+  arguments: { name: 'MCP 写工具商品', priceCents: 2500, confirmation_token: dryJson.confirmation_token },
+});
+const confJson = JSON.parse(text(confirmed));
+console.log('STEP2 created:', confJson.ok, '| product:', confJson.product?.name);
 
 await client.close();
 process.exit(0);

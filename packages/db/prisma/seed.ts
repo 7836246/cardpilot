@@ -10,20 +10,22 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 const prisma = new PrismaClient();
 
 async function main() {
-  // 1. Seed a read-only API key for the MCP server.
-  const rawKey = process.env.CARDPILOT_API_KEY ?? 'ck_dev_readonly_key';
-  const keyHash = hashApiKey(rawKey);
+  // 1. Seed API keys for agents: a read-only key and a write key.
+  const readKey = process.env.CARDPILOT_READ_API_KEY ?? 'ck_dev_readonly_key';
   await prisma.apiKey.upsert({
-    where: { keyHash },
+    where: { keyHash: hashApiKey(readKey) },
     update: {},
-    create: {
-      name: 'dev read-only key',
-      keyHash,
-      prefix: rawKey.slice(0, 8),
-      scope: 'read',
-    },
+    create: { name: 'dev read-only key', keyHash: hashApiKey(readKey), prefix: readKey.slice(0, 8), scope: 'read' },
   });
-  console.log(`✓ API key ready (scope=read): ${rawKey}`);
+  console.log(`✓ API key ready (scope=read):  ${readKey}`);
+
+  const writeKey = process.env.CARDPILOT_WRITE_API_KEY ?? 'ck_dev_write_key';
+  await prisma.apiKey.upsert({
+    where: { keyHash: hashApiKey(writeKey) },
+    update: {},
+    create: { name: 'dev write key', keyHash: hashApiKey(writeKey), prefix: writeKey.slice(0, 8), scope: 'write' },
+  });
+  console.log(`✓ API key ready (scope=write): ${writeKey}`);
 
   // 2. Seed a sample published product with inventory.
   const slug = 'sample-card';
