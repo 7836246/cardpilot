@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "cardpilot": {
+      "command": "pnpm",
+      "args": ["--filter", "@cardpilot/mcp-server", "start"],
+      "env": {
+        "CARDPILOT_API_BASE_URL": "http://localhost:3100",
+        "CARDPILOT_API_KEY": "ck_dev_readonly_key"
+      }
+    }
+  }
+}
