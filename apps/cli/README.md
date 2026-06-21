@@ -30,6 +30,13 @@ inventory import <productId> -f <file> [--note <n>]   按行导入库存
 inventory summary <productId>    库存概况
 order list [--status <s>]        订单列表
 order get <idOrNo>               订单详情
+task expire-orders [-m <min>]    取消超时未支付订单（默认 30 分钟）
+```
+
+挂 cron 自动清理超时订单（先 `login` 保存会话）：
+
+```cron
+*/15 * * * * cd /path/to/cardpilot && pnpm --filter @cardpilot/cli exec tsx src/index.ts task expire-orders -m 30
 ```
 
 读操作用 API Key 即可；写操作需要先 `login`（写操作仅限管理员，API Key 为只读）。

@@ -158,6 +158,19 @@ order
     console.log(JSON.stringify(r.json.order, null, 2));
   });
 
+// ---------- ops tasks ----------
+
+const task = program.command('task').description('运维任务（需登录）');
+task
+  .command('expire-orders')
+  .description('取消超时未支付订单（可挂 cron）')
+  .option('-m, --minutes <n>', '超时分钟数', '30')
+  .action(async (opts: { minutes: string }) => {
+    const r = await api('POST', '/api/tasks/expire-orders', { minutes: Number(opts.minutes) }, { preferCookie: true });
+    if (!r.ok) fail(r);
+    console.log(`✓ 已取消 ${r.json.cancelled} 个超时未支付订单`);
+  });
+
 program.parseAsync().catch((e) => {
   console.error('✗', e instanceof Error ? e.message : e);
   process.exit(1);

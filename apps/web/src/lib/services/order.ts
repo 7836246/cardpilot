@@ -156,6 +156,19 @@ export async function reserveAndDeliver(orderId: string): Promise<Delivery> {
   });
 }
 
+/**
+ * Auto-cancel unpaid orders older than `olderThanMinutes`. Idempotent (only
+ * touches pending orders). Safe to run repeatedly on a cron.
+ */
+export async function expireStaleOrders(olderThanMinutes = 30): Promise<{ cancelled: number }> {
+  const cutoff = new Date(Date.now() - olderThanMinutes * 60_000);
+  const res = await prisma.order.updateMany({
+    where: { status: 'pending', createdAt: { lt: cutoff } },
+    data: { status: 'cancelled' },
+  });
+  return { cancelled: res.count };
+}
+
 /** Cancel a still-unpaid order. Idempotent. */
 export async function cancelOrder(orderId: string) {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
