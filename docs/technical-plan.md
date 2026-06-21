@@ -149,6 +149,8 @@ Next.js + Prisma + PostgreSQL + Redis + BullMQ
 - 方便后续拆服务
 - 容易同时提供 Web、API、MCP 和 CLI
 
+注意一个例外：**MCP Server 从第一天就独立成一个进程/包（`apps/mcp-server`），不要塞进 Next.js 的 Route Handler。** MCP 是 stdio / SSE 长连接模型，和 HTTP 请求的生命周期不同，混在一起以后拆分代价很大。MCP Server 内部仍然通过 OpenAPI 或共享的 `packages/core` 调用业务能力，不直接碰数据库。
+
 ## 6. 核心模块设计
 
 ### 6.1 商品模块
@@ -377,22 +379,30 @@ confirmation_token
 
 MCP 工具必须映射到业务动作，而不是映射到数据库或 Shell。
 
-第一阶段工具：
+工具分两批上线，先只读、后写操作。
+
+**第一批（MVP，只读）** —— 证明 Agent 能“看到”系统就够了：
 
 ```text
 cardpilot.product.list
+cardpilot.product.get
+cardpilot.inventory.summary
+cardpilot.order.list
+cardpilot.order.get
+cardpilot.system.health
+```
+
+**第二批（0.3，写操作 + 确认流）** —— 引入风险等级和确认机制后再开放：
+
+```text
 cardpilot.product.create
 cardpilot.product.update
 cardpilot.product.publish
 cardpilot.product.unpublish
 cardpilot.inventory.import
-cardpilot.inventory.summary
-cardpilot.order.list
-cardpilot.order.get
 cardpilot.delivery.resend
 cardpilot.task.create
 cardpilot.task.get
-cardpilot.system.health
 ```
 
 工具返回格式：
@@ -552,35 +562,35 @@ deployment_records
 
 ## 10. MVP 开发阶段
 
-### 阶段一：项目骨架
+总原则：**MVP 只覆盖“发卡闭环 + OpenAPI + 只读 MCP”，目标是 2-4 周内做出一个能演示的东西。** 真实支付、CLI、控制台美化、权限系统都不在 MVP 里。
+
+### 阶段一：项目骨架（约 3-5 天）
 
 目标：搭出可开发的基础工程。
 
 交付物：
 
-- Next.js 项目
-- Prisma 配置
-- PostgreSQL 连接
-- Redis 连接
-- 基础登录
-- 基础布局
-- API 响应规范
-- 审计日志基础结构
+- Next.js 项目 + `apps/mcp-server` 独立包的初始结构
+- Prisma 配置 + PostgreSQL 连接
+- 统一 API 响应规范（ok / code / message / details）
+- 审计日志基础表结构
+- 一个能登录的最简后台入口（不追求 UI）
 
-### 阶段二：发卡 Core
+说明：Redis / BullMQ 在 MVP 阶段不是必须的——自动发货可以先用数据库事务同步完成，等需要长任务再引入队列。
 
-目标：完成最小发卡闭环。
+### 阶段二：发卡 Core（MVP 主体，约 1-2 周）
+
+目标：完成最小发卡闭环，把发卡系统真正的核心（库存原子占用 + 发货幂等）做扎实。
 
 交付物：
 
-- 商品 CRUD
-- 商品上架和下架
-- 库存导入
-- 库存原子占用
+- 商品 CRUD + 上架 / 下架
+- 库存导入（带批次记录）
+- 库存原子占用（事务 + 行级锁）
 - 订单创建
-- 手动支付确认
-- 自动发货
-- 订单查询
+- 手动标记支付（不接真实渠道）
+- 自动发货（幂等）
+- 订单查询页
 
 验收标准：
 
@@ -590,53 +600,52 @@ deployment_records
 能创建一个订单
 能标记订单已支付
 能自动发出 1 条库存
-重复支付回调不会重复发货
+重复标记支付不会重复发货
 ```
 
-### 阶段三：协议层
+### 阶段三：协议层（只读 MCP，约 3-5 天）
 
-目标：让外部系统可以稳定操作 CardPilot。
+目标：让 Agent 能稳定“看到”CardPilot，证明 protocol-first 成立。
 
 交付物：
 
-- OpenAPI 文档
-- API Key 鉴权
-- MCP Server 原型
-- CLI 原型
+- OpenAPI 文档（覆盖闭环接口）
+- 只读 MCP Server（list / get / health 三类工具，独立进程）
 - 工具调用审计
-- 风险等级标记
 
 验收标准：
 
 ```text
-Codex 或 Claude Code 可以通过 MCP 查询商品
-Agent 可以创建商品
-Agent 上架商品前需要确认
-Agent 可以导入库存
+Claude Code 或 Codex 可以通过 MCP 查询商品列表和详情
+可以查询库存概况和订单
+system.health 正常返回
 所有工具调用都有审计记录
 ```
 
-### 阶段四：部署和运维
+到此 MVP 完成，可以对外演示。以下为 MVP 之后的阶段。
 
-目标：让 CardPilot 可以被更容易地自托管。
+### 阶段四（0.2/0.3）：写操作 + 部署和运维
+
+目标：引入风险等级和确认机制，开放 MCP 写操作；同时让 CardPilot 更容易自托管。
 
 交付物：
 
-- Dockerfile
-- docker-compose.yml
-- 环境变量模板
-- 初始化脚本
-- 健康检查接口
-- 数据库备份命令
-- 升级说明
+- API Key 鉴权
+- 风险等级标记 + 确认流（confirmation_token / dry_run）
+- MCP 第二批工具（create / update / publish / import / resend 等写操作）
+- CLI 原型
+- Dockerfile + docker-compose.yml
+- 环境变量模板 + 初始化脚本
+- 健康检查接口 + 数据库备份命令 + 升级说明
 
 验收标准：
 
 ```text
+Agent 创建商品成功，且操作有审计
+Agent 上架商品前需要确认（中风险）
+Agent 导入库存成功
 一台普通 VPS 可以通过 Docker Compose 启动
-启动后能访问后台
-健康检查通过
-数据库可初始化
+启动后能访问后台，健康检查通过，数据库可初始化
 ```
 
 ## 11. API 设计原则
@@ -875,13 +884,14 @@ MCP Agent 执行中风险操作需要确认
 
 ## 18. 路线图
 
-### 0.1 原型版
+### 0.1 原型版（= MVP）
 
-- 单体应用
-- 商品、库存、订单、发货闭环
-- 手动支付确认
+- 单体应用 + 独立 MCP 进程
+- 商品、库存、订单、发货闭环（库存原子占用 + 发货幂等）
+- 手动支付确认（不接真实渠道）
 - OpenAPI 初版
-- MCP Server 初版
+- 只读 MCP Server（list / get / health）
+- 基础审计日志
 
 ### 0.2 可自托管版
 
@@ -920,18 +930,28 @@ MCP Agent 执行中风险操作需要确认
 
 ## 19. 近期执行清单
 
-建议马上做这几件事：
+不要一次铺开。按下面顺序走，每一步都能独立验证。
 
-1. 确定开源协议
-2. 初始化 Next.js + Prisma 项目
-3. 建立数据库模型草案
-4. 实现商品模块
-5. 实现库存模块
-6. 实现订单和发货状态机
-7. 实现 OpenAPI 响应规范
-8. 实现 MCP Server 最小工具
-9. 写第一版 Docker Compose
-10. 写安全边界文档
+**第一周（先让闭环能在本地跑起来）**
+
+1. 确定开源协议（建议 AGPL-3.0，防套壳）
+2. 初始化 Next.js + Prisma 项目，预留 `apps/mcp-server` 独立包
+3. 写出 MVP 所需的最小数据模型：products / inventory_items / inventory_batches / orders / deliveries / audit_logs
+4. 实现商品模块（CRUD + 上架/下架）
+5. 实现库存模块（导入 + 原子占用）
+6. 实现订单 + 发货状态机（重点：发货幂等，重复支付不重复发货）
+
+**第二周（补上协议层，对外能演示）**
+
+7. 把闭环包成 OpenAPI，统一响应规范
+8. 实现只读 MCP Server（list / get / health）
+9. 接上工具调用审计
+
+**之后再做**
+
+10. Docker Compose、CLI、写操作 + 确认流、真实支付渠道
+
+> 刻意推后的事：真实支付、CLI、Skills Adapter、Webhook、权限系统、漂亮的控制台。它们都不影响“证明这条路通”。
 
 ## 20. 最终判断
 
