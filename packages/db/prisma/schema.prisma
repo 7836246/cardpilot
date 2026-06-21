@@ -68,6 +68,13 @@ enum RiskLevel {
   dangerous
 }
 
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+  refunded
+}
+
 model Product {
   id           String        @id @default(cuid())
   name         String
@@ -144,6 +151,7 @@ model Order {
   items          OrderItem[]
   delivery       Delivery?
   inventoryItems InventoryItem[]
+  payments       Payment[]
 
   @@index([status])
   @@index([email])
@@ -222,4 +230,35 @@ model IdempotencyKey {
 
   @@index([createdAt])
   @@map("idempotency_keys")
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  orderId     String
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider    String
+  providerRef String?
+  amountCents Int
+  currency    String        @default("CNY")
+  status      PaymentStatus @default(pending)
+  rawCallback Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id        String   @id @default(cuid())
+  provider  String
+  eventId   String
+  type      String
+  payload   Json
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  // (provider, eventId) is unique → idempotent webhook processing
+  @@unique([provider, eventId])
+  @@map("webhook_events")
 }

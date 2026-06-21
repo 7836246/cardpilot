@@ -4,7 +4,7 @@ import { prisma } from '@cardpilot/db';
 // Clean slate before every test for isolation.
 beforeEach(async () => {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE inventory_items, inventory_batches, deliveries, order_items, orders, audit_logs, idempotency_keys, api_keys, products RESTART IDENTITY CASCADE',
+    'TRUNCATE payments, webhook_events, inventory_items, inventory_batches, deliveries, order_items, orders, audit_logs, idempotency_keys, api_keys, products RESTART IDENTITY CASCADE',
   );
 });
 
