@@ -152,6 +152,7 @@ model Order {
   delivery       Delivery?
   inventoryItems InventoryItem[]
   payments       Payment[]
+  notifications  Notification[]
 
   @@index([status])
   @@index([email])
@@ -250,13 +251,32 @@ model Payment {
 }
 
 model Setting {
-  id           String   @id @default("default")
-  storeName    String   @default("CardPilot")
-  currency     String   @default("CNY")
-  contactEmail String?
-  updatedAt    DateTime @updatedAt @default(now())
+  id                   String   @id @default("default")
+  storeName            String   @default("CardPilot")
+  currency             String   @default("CNY")
+  contactEmail         String?
+  merchantWebhookUrl   String?
+  merchantWebhookSecret String?
+  updatedAt            DateTime @updatedAt @default(now())
 
   @@map("settings")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  orderId   String
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel   String // email | webhook
+  target    String
+  type      String // order_delivered
+  status    String    @default("pending") // pending | sent | failed
+  payload   Json?
+  error     String?
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([orderId])
+  @@map("notifications")
 }
 
 model WebhookEvent {

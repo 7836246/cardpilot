@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireAdminPage } from '@/lib/auth';
 import { getOrder, revealDeliveredPayloads } from '@/lib/services/order';
+import { listOrderNotifications } from '@/lib/services/notification';
 import { markPaidAction } from '@/app/actions';
 import { OrderStatusBadge } from '@/components/badges';
 import { fmtDate, yuan } from '@/lib/format';
@@ -29,6 +30,7 @@ export default async function AdminOrderDetail({
 
   const delivered =
     order.status === 'delivered' ? await revealDeliveredPayloads(order) : { items: [] };
+  const notifications = await listOrderNotifications(order.id);
 
   return (
     <div className="container">
@@ -94,6 +96,28 @@ export default async function AdminOrderDetail({
               {it.payload}
             </div>
           ))}
+        </div>
+      )}
+
+      {notifications.length > 0 && (
+        <div className="card">
+          <h3>通知</h3>
+          <table className="table">
+            <tbody>
+              {notifications.map((n) => (
+                <tr key={n.id}>
+                  <td className="small">{n.channel}</td>
+                  <td className="small mono">{n.target}</td>
+                  <td>
+                    <span className={`badge ${n.status === 'sent' ? 'ok' : n.status === 'failed' ? 'danger' : ''}`}>
+                      {n.status}
+                    </span>
+                  </td>
+                  <td className="muted small">{n.error ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

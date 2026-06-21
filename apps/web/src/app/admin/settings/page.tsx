@@ -40,6 +40,10 @@ export default async function AdminSettings({
               <input className="input" name="contactEmail" defaultValue={settings.contactEmail ?? ''} />
             </div>
           </div>
+          <label className="label">商户出站 Webhook URL（发货时回调，可选）</label>
+          <input className="input" name="merchantWebhookUrl" defaultValue={settings.merchantWebhookUrl ?? ''} placeholder="https://your-system.example.com/cardpilot-hook" />
+          <label className="label">Webhook 签名密钥（HMAC-SHA256，可选）</label>
+          <input className="input" name="merchantWebhookSecret" defaultValue={settings.merchantWebhookSecret ?? ''} placeholder="留空则不签名" />
           <div style={{ marginTop: 14 }}>
             <button className="btn btn-primary" type="submit">
               保存

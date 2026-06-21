@@ -1,6 +1,7 @@
 import { prisma, Prisma, decryptPayload, type Delivery, type Order, type OrderStatus } from '@cardpilot/db';
 import { Errors } from '../errors';
 import { genOrderNo, genQueryToken } from '../ids';
+import { notifyOrderDelivered } from './notification';
 
 export interface CreateOrderInput {
   items: { productId: string; quantity?: number }[];
@@ -72,7 +73,10 @@ export async function markOrderPaid(orderId: string): Promise<Delivery> {
     throw Errors.invalidState(`订单状态 ${order.status} 不能标记为已支付`);
   }
 
-  return reserveAndDeliver(order.id);
+  const delivery = await reserveAndDeliver(order.id);
+  // Fire-and-forget notifications (idempotent); never block delivery on them.
+  await notifyOrderDelivered(order.id).catch((e) => console.error('[notify] failed:', e));
+  return delivery;
 }
 
 /**

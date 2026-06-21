@@ -212,6 +212,8 @@ export async function updateSettingsAction(formData: FormData) {
       storeName: String(formData.get('storeName') ?? ''),
       currency: String(formData.get('currency') ?? ''),
       contactEmail: String(formData.get('contactEmail') ?? ''),
+      merchantWebhookUrl: String(formData.get('merchantWebhookUrl') ?? ''),
+      merchantWebhookSecret: String(formData.get('merchantWebhookSecret') ?? ''),
     });
     await writeAudit({ actorType: 'human', actorId: 'admin', action: 'settings.update', riskLevel: 'low' });
   } catch (e) {
