@@ -3,6 +3,7 @@ import { apiOk, clientIp, handleError, readJson } from '@/lib/http';
 import { requireRead } from '@/lib/auth';
 import { writeAudit } from '@/lib/audit';
 import { withIdempotency } from '@/lib/idempotency';
+import { enforceRateLimit } from '@/lib/ratelimit';
 import { createOrder, listOrders } from '@/lib/services/order';
 import { orderDTO } from '@/lib/serialize';
 
@@ -28,6 +29,7 @@ interface CreateBody {
 // Create order — public (storefront checkout).
 export async function POST(req: Request) {
   try {
+    enforceRateLimit(req, 'orders.create', 20, 60_000);
     const body = await readJson<CreateBody>(req);
     return await withIdempotency(req, '/api/orders', async () => {
       const order = await createOrder(body);

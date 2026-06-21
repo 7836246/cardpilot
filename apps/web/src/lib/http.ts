@@ -23,10 +23,16 @@ export function handleError(e: unknown): NextResponse {
   return apiError('INTERNAL_ERROR', '服务器内部错误', 500);
 }
 
-/** Parse a JSON body, throwing a clean validation error on malformed input. */
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+
+/** Parse a JSON body, with a size cap and clean errors. */
 export async function readJson<T = unknown>(req: Request): Promise<T> {
+  const len = Number(req.headers.get('content-length') ?? 0);
+  if (len > MAX_BODY_BYTES) throw new AppError('PAYLOAD_TOO_LARGE', '请求体过大', 413, { maxBytes: MAX_BODY_BYTES });
+  const text = await req.text();
+  if (text.length > MAX_BODY_BYTES) throw new AppError('PAYLOAD_TOO_LARGE', '请求体过大', 413, { maxBytes: MAX_BODY_BYTES });
   try {
-    return (await req.json()) as T;
+    return JSON.parse(text) as T;
   } catch {
     throw new AppError('VALIDATION_ERROR', '请求体不是合法 JSON', 422);
   }
