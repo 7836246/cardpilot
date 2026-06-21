@@ -112,6 +112,8 @@ export default async function AdminProducts({
               </select>
             </div>
           </div>
+          <label className="label">低库存预警阈值（0 = 关闭）</label>
+          <input className="input" name="lowStockThreshold" type="number" min="0" defaultValue="0" />
           <label className="label">描述</label>
           <textarea className="textarea" name="description" placeholder="商品说明（可选）" />
           <div style={{ marginTop: 14 }}>

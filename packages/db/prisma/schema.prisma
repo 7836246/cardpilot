@@ -85,6 +85,7 @@ model Product {
   status       ProductStatus @default(draft)
   deliveryType DeliveryType  @default(card_key)
   sortOrder    Int           @default(0)
+  lowStockThreshold Int      @default(0)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 

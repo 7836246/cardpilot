@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { prisma } from '@cardpilot/db';
 import { requireAdminPage } from '@/lib/auth';
+import { listLowStock } from '@/lib/services/product';
+import { yuan } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,13 +17,14 @@ function Stat({ n, l }: { n: number | string; l: string }) {
 
 export default async function Dashboard() {
   await requireAdminPage();
-  const [products, published, orders, pending, delivered, available] = await Promise.all([
+  const [products, published, orders, pending, delivered, available, lowStock] = await Promise.all([
     prisma.product.count(),
     prisma.product.count({ where: { status: 'published' } }),
     prisma.order.count(),
     prisma.order.count({ where: { status: 'pending' } }),
     prisma.order.count({ where: { status: 'delivered' } }),
     prisma.inventoryItem.count({ where: { status: 'available' } }),
+    listLowStock(),
   ]);
 
   return (
@@ -34,6 +37,32 @@ export default async function Dashboard() {
         <Stat n={pending} l="待支付订单" />
         <Stat n={delivered} l="已发货订单" />
       </div>
+
+      {lowStock.length > 0 && (
+        <div className="card" style={{ borderColor: 'rgba(241,196,15,0.4)' }}>
+          <h3>
+            <span className="badge warn">库存预警</span> {lowStock.length} 个商品需补货
+          </h3>
+          <table className="table">
+            <tbody>
+              {lowStock.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <Link href={`/admin/products/${p.id}`}>{p.name}</Link>
+                  </td>
+                  <td>{yuan(p.priceCents, p.currency)}</td>
+                  <td className="right">
+                    <span className="badge danger">
+                      可用 {p.availableStock} ≤ 阈值 {p.lowStockThreshold}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="card" style={{ marginTop: 8 }}>
         <h3>快捷入口</h3>
         <div className="row">

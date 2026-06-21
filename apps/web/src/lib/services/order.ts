@@ -1,7 +1,7 @@
 import { prisma, Prisma, decryptPayload, type Delivery, type Order, type OrderStatus } from '@cardpilot/db';
 import { Errors } from '../errors';
 import { genOrderNo, genQueryToken } from '../ids';
-import { notifyOrderDelivered } from './notification';
+import { checkLowStockAfterDelivery, notifyOrderDelivered } from './notification';
 
 export interface CreateOrderInput {
   items: { productId: string; quantity?: number }[];
@@ -76,6 +76,7 @@ export async function markOrderPaid(orderId: string): Promise<Delivery> {
   const delivery = await reserveAndDeliver(order.id);
   // Fire-and-forget notifications (idempotent); never block delivery on them.
   await notifyOrderDelivered(order.id).catch((e) => console.error('[notify] failed:', e));
+  await checkLowStockAfterDelivery(order.id).catch((e) => console.error('[low-stock] failed:', e));
   return delivery;
 }
 

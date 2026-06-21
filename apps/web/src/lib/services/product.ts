@@ -52,6 +52,15 @@ export async function countProducts(opts: ListProductsOpts = {}): Promise<number
   return prisma.product.count({ where: productWhere(opts) });
 }
 
+/** Non-archived products whose available stock is at or below their threshold. */
+export async function listLowStock(): Promise<ProductWithStock[]> {
+  const products = await prisma.product.findMany({
+    where: { lowStockThreshold: { gt: 0 }, status: { not: 'archived' } },
+  });
+  const withStock = await attachStock(products);
+  return withStock.filter((p) => p.availableStock <= p.lowStockThreshold);
+}
+
 export async function getProduct(idOrSlug: string): Promise<ProductWithStock> {
   const product = await prisma.product.findFirst({
     where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
@@ -70,6 +79,7 @@ export interface CreateProductInput {
   slug?: string;
   sortOrder?: number;
   status?: ProductStatus;
+  lowStockThreshold?: number;
 }
 
 export async function createProduct(input: CreateProductInput): Promise<Product> {
@@ -93,6 +103,7 @@ export async function createProduct(input: CreateProductInput): Promise<Product>
       currency: input.currency ?? 'CNY',
       deliveryType: input.deliveryType ?? 'card_key',
       sortOrder: input.sortOrder ?? 0,
+      lowStockThreshold: Math.max(0, input.lowStockThreshold ?? 0),
       status: input.status ?? 'draft',
     },
   });
@@ -105,6 +116,7 @@ export interface UpdateProductInput {
   currency?: string;
   deliveryType?: DeliveryType;
   sortOrder?: number;
+  lowStockThreshold?: number;
 }
 
 export async function updateProduct(id: string, input: UpdateProductInput): Promise<Product> {
@@ -121,6 +133,7 @@ export async function updateProduct(id: string, input: UpdateProductInput): Prom
       currency: input.currency,
       deliveryType: input.deliveryType,
       sortOrder: input.sortOrder,
+      lowStockThreshold: input.lowStockThreshold === undefined ? undefined : Math.max(0, input.lowStockThreshold),
     },
   });
 }

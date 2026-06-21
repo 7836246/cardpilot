@@ -119,6 +119,8 @@ export default async function AdminProductDetail({
               min="0"
               defaultValue={(product.priceCents / 100).toFixed(2)}
             />
+            <label className="label">低库存预警阈值（0 = 关闭）</label>
+            <input className="input" name="lowStockThreshold" type="number" min="0" defaultValue={product.lowStockThreshold} />
             <label className="label">描述</label>
             <textarea className="textarea" name="description" defaultValue={product.description ?? ''} />
             <div style={{ marginTop: 12 }}>

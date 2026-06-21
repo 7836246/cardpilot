@@ -60,6 +60,7 @@ export async function createProductAction(formData: FormData) {
       priceCents: Math.round(priceYuan * 100),
       description,
       deliveryType,
+      lowStockThreshold: Number(formData.get('lowStockThreshold') ?? 0) || 0,
     });
     productId = product.id;
     await writeAudit({
@@ -84,7 +85,12 @@ export async function updateProductAction(formData: FormData) {
   const priceYuan = Number(formData.get('price') ?? 0);
   const description = String(formData.get('description') ?? '').trim() || null;
   try {
-    await updateProduct(id, { name, priceCents: Math.round(priceYuan * 100), description });
+    await updateProduct(id, {
+      name,
+      priceCents: Math.round(priceYuan * 100),
+      description,
+      lowStockThreshold: Number(formData.get('lowStockThreshold') ?? 0) || 0,
+    });
     await writeAudit({
       actorType: 'human',
       actorId: 'admin',

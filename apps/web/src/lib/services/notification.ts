@@ -53,6 +53,61 @@ export async function notifyOrderDelivered(orderId: string): Promise<void> {
   }
 }
 
+/**
+ * After a delivery, alert (once) for each product whose available stock just
+ * crossed at or below its low-stock threshold.
+ */
+export async function checkLowStockAfterDelivery(orderId: string): Promise<void> {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
+  if (!order || order.status !== 'delivered') return;
+  const settings = await getSettings();
+
+  for (const item of order.items) {
+    const product = await prisma.product.findUnique({ where: { id: item.productId } });
+    if (!product || product.lowStockThreshold <= 0) continue;
+    const available = await prisma.inventoryItem.count({
+      where: { productId: product.id, status: 'available' },
+    });
+    const previous = available + item.quantity; // stock before this delivery line
+    const justCrossed = available <= product.lowStockThreshold && previous > product.lowStockThreshold;
+    if (!justCrossed) continue;
+
+    const useWebhook = Boolean(settings.merchantWebhookUrl);
+    const target = settings.merchantWebhookUrl || settings.contactEmail || 'log';
+    const payload = {
+      type: 'inventory.low_stock',
+      productId: product.id,
+      productName: product.name,
+      available,
+      threshold: product.lowStockThreshold,
+    };
+    const n = await prisma.notification.create({
+      data: {
+        orderId,
+        channel: useWebhook ? 'webhook' : 'email',
+        target,
+        type: 'low_stock',
+        status: 'pending',
+        payload: payload as Prisma.InputJsonValue,
+      },
+    });
+    try {
+      if (useWebhook) {
+        await sendWebhook(settings.merchantWebhookUrl!, settings.merchantWebhookSecret ?? '', payload);
+      } else {
+        await sendEmailMock(
+          target,
+          `库存预警：${product.name}`,
+          `商品「${product.name}」可用库存 ${available}，已达到预警阈值 ${product.lowStockThreshold}，请尽快补货。`,
+        );
+      }
+      await prisma.notification.update({ where: { id: n.id }, data: { status: 'sent', sentAt: new Date() } });
+    } catch (e) {
+      await prisma.notification.update({ where: { id: n.id }, data: { status: 'failed', error: String(e) } });
+    }
+  }
+}
+
 export async function listOrderNotifications(orderId: string) {
   return prisma.notification.findMany({ where: { orderId }, orderBy: { createdAt: 'desc' } });
 }
