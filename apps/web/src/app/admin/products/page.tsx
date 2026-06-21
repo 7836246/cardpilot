@@ -31,7 +31,12 @@ export default async function AdminProducts({
 
   return (
     <div className="container">
-      <h1>商品</h1>
+      <div className="row spread">
+        <h1>商品</h1>
+        <a className="btn btn-sm" href="/api/export/inventory">
+          导出库存 CSV
+        </a>
+      </div>
       {sp.err && <div className="notice error">{sp.err}</div>}
       {sp.msg && <div className="notice success">{sp.msg}</div>}
 

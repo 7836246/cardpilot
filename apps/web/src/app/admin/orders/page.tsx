@@ -39,7 +39,12 @@ export default async function AdminOrders({
 
   return (
     <div className="container">
-      <h1>订单</h1>
+      <div className="row spread">
+        <h1>订单</h1>
+        <a className="btn btn-sm" href="/api/export/orders">
+          导出 CSV
+        </a>
+      </div>
       <div className="card">
         <form method="get" className="row" style={{ marginBottom: 14 }}>
           <input className="input" name="q" defaultValue={q ?? ''} placeholder="搜索订单号 / 邮箱" style={{ flex: 1, minWidth: 180 }} />
