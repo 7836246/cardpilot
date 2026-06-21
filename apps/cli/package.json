@@ -1,0 +1,20 @@
+{
+  "name": "@cardpilot/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "cardpilot": "./dist/index.js" },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "commander": "^13.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}
