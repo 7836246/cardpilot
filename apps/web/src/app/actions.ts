@@ -22,6 +22,7 @@ import { updateSettings } from '@/lib/services/settings';
 import { createApiKey, revokeApiKey } from '@/lib/services/apikeys';
 import { createCoupon, setCouponActive } from '@/lib/services/coupon';
 import { createSubscription, setSubscriptionActive } from '@/lib/services/webhooks';
+import { createCategory } from '@/lib/services/category';
 
 function errMsg(e: unknown, fallback: string): string {
   return e instanceof AppError ? e.message : fallback;
@@ -92,6 +93,7 @@ export async function updateProductAction(formData: FormData) {
       priceCents: Math.round(priceYuan * 100),
       description,
       lowStockThreshold: Number(formData.get('lowStockThreshold') ?? 0) || 0,
+      categoryId: String(formData.get('categoryId') ?? '') || null,
     });
     await writeAudit({
       actorType: 'human',
@@ -318,6 +320,17 @@ export async function toggleCouponAction(formData: FormData) {
     redirect(`/admin/coupons?err=${encodeURIComponent(errMsg(e, '操作失败'))}`);
   }
   redirect(`/admin/coupons?msg=${encodeURIComponent(active ? '已启用' : '已停用')}`);
+}
+
+export async function createCategoryAction(formData: FormData) {
+  await requireAdmin();
+  try {
+    await createCategory(String(formData.get('name') ?? ''), Number(formData.get('sortOrder') ?? 0) || 0);
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: 'category.create', riskLevel: 'low' });
+  } catch (e) {
+    redirect(`/admin/categories?err=${encodeURIComponent(errMsg(e, '创建失败'))}`);
+  }
+  redirect(`/admin/categories?msg=${encodeURIComponent('分类已创建')}`);
 }
 
 // ---------- webhook subscriptions ----------

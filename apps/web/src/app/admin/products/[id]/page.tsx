@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireAdminPage } from '@/lib/auth';
 import { getProduct, type ProductWithStock } from '@/lib/services/product';
 import { inventorySummary } from '@/lib/services/inventory';
+import { listCategories } from '@/lib/services/category';
 import {
   bulkInvalidateInventoryAction,
   importInventoryAction,
@@ -45,6 +46,7 @@ export default async function AdminProductDetail({
   }
   if (!product) notFound();
   const summary = await inventorySummary(product.id);
+  const categories = await listCategories();
 
   return (
     <div className="container">
@@ -130,6 +132,15 @@ export default async function AdminProductDetail({
             />
             <label className="label">低库存预警阈值（0 = 关闭）</label>
             <input className="input" name="lowStockThreshold" type="number" min="0" defaultValue={product.lowStockThreshold} />
+            <label className="label">分类</label>
+            <select className="select" name="categoryId" defaultValue={product.categoryId ?? ''}>
+              <option value="">未分类</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
             <label className="label">描述</label>
             <textarea className="textarea" name="description" defaultValue={product.description ?? ''} />
             <div style={{ marginTop: 12 }}>

@@ -117,6 +117,7 @@ export interface UpdateProductInput {
   deliveryType?: DeliveryType;
   sortOrder?: number;
   lowStockThreshold?: number;
+  categoryId?: string | null;
 }
 
 export async function updateProduct(id: string, input: UpdateProductInput): Promise<Product> {
@@ -134,6 +135,7 @@ export async function updateProduct(id: string, input: UpdateProductInput): Prom
       deliveryType: input.deliveryType,
       sortOrder: input.sortOrder,
       lowStockThreshold: input.lowStockThreshold === undefined ? undefined : Math.max(0, input.lowStockThreshold),
+      categoryId: input.categoryId === undefined ? undefined : input.categoryId || null,
     },
   });
 }
