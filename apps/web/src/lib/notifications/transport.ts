@@ -1,10 +1,40 @@
 import { createHmac } from 'node:crypto';
+import nodemailer, { type Transporter } from 'nodemailer';
 
-// Pluggable transports. The mock email logs; the webhook POSTs signed JSON to a
-// merchant URL. Swap in real SMTP / providers later behind the same functions.
+// Pluggable transports. Email uses real SMTP when SMTP_HOST is configured,
+// otherwise logs (mock). The webhook transport POSTs signed JSON.
 
-export async function sendEmailMock(to: string, subject: string, body: string): Promise<void> {
-  console.log(`[notify:email → ${to}] ${subject}\n${body}`);
+export function emailMode(): 'smtp' | 'mock' {
+  return process.env.SMTP_HOST ? 'smtp' : 'mock';
+}
+
+let cached: Transporter | undefined;
+function transporter(): Transporter {
+  if (!cached) {
+    const port = Number(process.env.SMTP_PORT ?? 587);
+    cached = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: process.env.SMTP_USER
+        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+        : undefined,
+    });
+  }
+  return cached;
+}
+
+export async function sendEmail(to: string, subject: string, body: string): Promise<void> {
+  if (emailMode() === 'mock') {
+    console.log(`[notify:email(mock) → ${to}] ${subject}\n${body}`);
+    return;
+  }
+  await transporter().sendMail({
+    from: process.env.SMTP_FROM ?? 'CardPilot <no-reply@cardpilot.local>',
+    to,
+    subject,
+    text: body,
+  });
 }
 
 export async function sendWebhook(url: string, secret: string, payload: unknown): Promise<void> {

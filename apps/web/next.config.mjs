@@ -17,7 +17,7 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ['@cardpilot/db'],
-  serverExternalPackages: ['@prisma/client', '.prisma/client'],
+  serverExternalPackages: ['@prisma/client', '.prisma/client', 'nodemailer'],
   eslint: { ignoreDuringBuilds: true },
   poweredByHeader: false,
   async headers() {

@@ -1,7 +1,7 @@
 import { prisma, Prisma } from '@cardpilot/db';
 import { env } from '../env';
 import { getSettings } from './settings';
-import { sendEmailMock, sendWebhook } from '../notifications/transport';
+import { sendEmail, sendWebhook } from '../notifications/transport';
 
 /**
  * Notify the buyer (email, mock) and the merchant (outbound webhook) that an
@@ -42,7 +42,7 @@ export async function notifyOrderDelivered(orderId: string): Promise<void> {
     try {
       if (t.channel === 'email') {
         const url = `${env.appBaseUrl}/order/${order.queryToken}`;
-        await sendEmailMock(t.target, `订单 ${order.orderNo} 已发货`, `您的订单已发货，请查看：${url}`);
+        await sendEmail(t.target, `订单 ${order.orderNo} 已发货`, `您的订单已发货，请查看：${url}`);
       } else {
         await sendWebhook(t.target, settings.merchantWebhookSecret ?? '', payload);
       }
@@ -95,7 +95,7 @@ export async function checkLowStockAfterDelivery(orderId: string): Promise<void>
       if (useWebhook) {
         await sendWebhook(settings.merchantWebhookUrl!, settings.merchantWebhookSecret ?? '', payload);
       } else {
-        await sendEmailMock(
+        await sendEmail(
           target,
           `库存预警：${product.name}`,
           `商品「${product.name}」可用库存 ${available}，已达到预警阈值 ${product.lowStockThreshold}，请尽快补货。`,
