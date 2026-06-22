@@ -409,6 +409,16 @@ export async function revokeApiKeyAction(formData: FormData) {
   redirect(`/admin/settings?msg=${encodeURIComponent('已吊销')}`);
 }
 
+/** Buyer pastes a query token or full order link; normalize and go to the order page. */
+export async function lookupOrderAction(formData: FormData) {
+  const raw = String(formData.get('token') ?? '').trim();
+  // Accept a full /order/<token> link or a bare token.
+  const m = raw.match(/order\/([a-f0-9]+)/i);
+  const token = (m?.[1] ?? raw).replace(/[^a-f0-9]/gi, '');
+  if (!token) redirect('/lookup?err=1');
+  redirect(`/order/${token}`);
+}
+
 /** Simulate the buyer completing (or failing) a mock payment, then land them on the order page. */
 export async function payMockAction(formData: FormData) {
   const paymentId = String(formData.get('paymentId') ?? '');

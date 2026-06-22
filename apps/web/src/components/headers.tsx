@@ -10,6 +10,7 @@ export async function StoreHeader() {
       </Link>
       <nav>
         <Link href="/">商店</Link>
+        <Link href="/lookup">订单查询</Link>
       </nav>
       <Link href="/admin" className="small muted">
         管理后台 →
