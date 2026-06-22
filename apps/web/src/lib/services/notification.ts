@@ -2,6 +2,7 @@ import { prisma, Prisma } from '@cardpilot/db';
 import { env } from '../env';
 import { getSettings } from './settings';
 import { sendEmail, sendWebhook } from '../notifications/transport';
+import { dispatchEvent } from './webhooks';
 
 /**
  * Notify the buyer (email, mock) and the merchant (outbound webhook) that an
@@ -51,6 +52,9 @@ export async function notifyOrderDelivered(orderId: string): Promise<void> {
       await prisma.notification.update({ where: { id: n.id }, data: { status: 'failed', error: String(e) } });
     }
   }
+
+  // Fan out to registered merchant webhook subscriptions.
+  await dispatchEvent('order.delivered', payload).catch((e) => console.error('[webhooks] dispatch failed:', e));
 }
 
 /**

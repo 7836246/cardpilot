@@ -21,6 +21,7 @@ import { signMockEvent } from '@/lib/payments/mock';
 import { updateSettings } from '@/lib/services/settings';
 import { createApiKey, revokeApiKey } from '@/lib/services/apikeys';
 import { createCoupon, setCouponActive } from '@/lib/services/coupon';
+import { createSubscription, setSubscriptionActive } from '@/lib/services/webhooks';
 
 function errMsg(e: unknown, fallback: string): string {
   return e instanceof AppError ? e.message : fallback;
@@ -303,6 +304,34 @@ export async function toggleCouponAction(formData: FormData) {
     redirect(`/admin/coupons?err=${encodeURIComponent(errMsg(e, '操作失败'))}`);
   }
   redirect(`/admin/coupons?msg=${encodeURIComponent(active ? '已启用' : '已停用')}`);
+}
+
+// ---------- webhook subscriptions ----------
+
+export async function createWebhookSubAction(formData: FormData) {
+  await requireAdmin();
+  const url = String(formData.get('url') ?? '');
+  const events = formData.getAll('events').map(String);
+  const secret = String(formData.get('secret') ?? '') || undefined;
+  try {
+    await createSubscription(url, events, secret);
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: 'webhook.subscribe', riskLevel: 'medium', input: { url, events } });
+  } catch (e) {
+    redirect(`/admin/webhooks?err=${encodeURIComponent(errMsg(e, '创建失败'))}`);
+  }
+  redirect(`/admin/webhooks?msg=${encodeURIComponent('订阅已创建')}`);
+}
+
+export async function toggleWebhookSubAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get('id') ?? '');
+  const active = String(formData.get('active') ?? '') === '1';
+  try {
+    await setSubscriptionActive(id, active);
+  } catch (e) {
+    redirect(`/admin/webhooks?err=${encodeURIComponent(errMsg(e, '操作失败'))}`);
+  }
+  redirect(`/admin/webhooks?msg=${encodeURIComponent(active ? '已启用' : '已停用')}`);
 }
 
 // ---------- settings & api keys ----------

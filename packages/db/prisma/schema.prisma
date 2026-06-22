@@ -315,3 +315,29 @@ model WebhookEvent {
   @@unique([provider, eventId])
   @@map("webhook_events")
 }
+
+model WebhookSubscription {
+  id         String            @id @default(cuid())
+  url        String
+  secret     String?
+  events     String[]
+  active     Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  deliveries WebhookDelivery[]
+
+  @@map("webhook_subscriptions")
+}
+
+model WebhookDelivery {
+  id             String              @id @default(cuid())
+  subscriptionId String
+  subscription   WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  event          String
+  status         String              @default("pending") // pending | success | failed
+  statusCode     Int?
+  error          String?
+  createdAt      DateTime            @default(now())
+
+  @@index([subscriptionId])
+  @@map("webhook_deliveries")
+}

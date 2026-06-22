@@ -18,6 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/admin/products">商品</Link>
             <Link href="/admin/orders">订单</Link>
             <Link href="/admin/coupons">优惠码</Link>
+            <Link href="/admin/webhooks">Webhook</Link>
             <Link href="/admin/audit">审计</Link>
             <Link href="/admin/settings">设置</Link>
           </nav>
