@@ -18,7 +18,17 @@ export function apiError(
 }
 
 export function handleError(e: unknown): NextResponse {
-  if (e instanceof AppError) return apiError(e.code, e.message, e.httpStatus, e.details);
+  if (e instanceof AppError) {
+    const res = apiError(e.code, e.message, e.httpStatus, e.details);
+    if (e.code === 'RATE_LIMITED' && e.details && typeof e.details === 'object') {
+      const d = e.details as { retryAfter?: number; limit?: number; remaining?: number; reset?: number };
+      if (d.retryAfter != null) res.headers.set('Retry-After', String(d.retryAfter));
+      if (d.limit != null) res.headers.set('X-RateLimit-Limit', String(d.limit));
+      res.headers.set('X-RateLimit-Remaining', String(d.remaining ?? 0));
+      if (d.reset != null) res.headers.set('X-RateLimit-Reset', String(d.reset));
+    }
+    return res;
+  }
   console.error('[api] unhandled error:', e);
   return apiError('INTERNAL_ERROR', '服务器内部错误', 500);
 }
