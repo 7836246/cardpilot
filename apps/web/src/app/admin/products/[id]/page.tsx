@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireAdminPage } from '@/lib/auth';
 import { getProduct, type ProductWithStock } from '@/lib/services/product';
-import { inventorySummary } from '@/lib/services/inventory';
+import { inventorySummary, listBatches } from '@/lib/services/inventory';
 import { listCategories } from '@/lib/services/category';
 import {
   bulkInvalidateInventoryAction,
@@ -11,7 +11,7 @@ import {
   updateProductAction,
 } from '@/app/actions';
 import { ProductStatusBadge } from '@/components/badges';
-import { yuan } from '@/lib/format';
+import { fmtDate, yuan } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +47,7 @@ export default async function AdminProductDetail({
   if (!product) notFound();
   const summary = await inventorySummary(product.id);
   const categories = await listCategories();
+  const batches = await listBatches(product.id);
 
   return (
     <div className="container">
@@ -154,6 +155,32 @@ export default async function AdminProductDetail({
           </form>
         </div>
       </div>
+
+      {batches.length > 0 && (
+        <div className="card">
+          <h3>库存批次</h3>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>批次备注</th>
+                <th>导入数</th>
+                <th>剩余可用</th>
+                <th>时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              {batches.map((b) => (
+                <tr key={b.id}>
+                  <td>{b.note ?? '—'}</td>
+                  <td>{b.total}</td>
+                  <td>{b.available}</td>
+                  <td className="muted small">{fmtDate(b.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="card">
         <h3>导入库存</h3>

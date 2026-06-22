@@ -71,6 +71,25 @@ export interface InventorySummary {
   refunded: number;
 }
 
+export interface BatchView {
+  id: string;
+  note: string | null;
+  total: number;
+  available: number;
+  createdAt: Date;
+}
+
+export async function listBatches(productId: string): Promise<BatchView[]> {
+  const batches = await prisma.inventoryBatch.findMany({ where: { productId }, orderBy: { createdAt: 'desc' } });
+  const avail = await prisma.inventoryItem.groupBy({
+    by: ['batchId'],
+    where: { productId, status: 'available' },
+    _count: { _all: true },
+  });
+  const map = new Map(avail.map((a) => [a.batchId, a._count._all]));
+  return batches.map((b) => ({ id: b.id, note: b.note, total: b.total, available: map.get(b.id) ?? 0, createdAt: b.createdAt }));
+}
+
 /** Mark all currently-available inventory of a product as invalid (e.g. pull a bad batch). */
 export async function invalidateAvailable(productId: string): Promise<{ invalidated: number }> {
   await getProduct(productId);
