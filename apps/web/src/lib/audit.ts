@@ -1,4 +1,4 @@
-import { prisma, type ActorType, type RiskLevel } from '@cardpilot/db';
+import { prisma, Prisma, type ActorType, type RiskLevel } from '@cardpilot/db';
 
 const REDACT_KEYS = [
   'password',
@@ -41,6 +41,37 @@ export interface AuditEntry {
   result?: unknown;
   ip?: string | null;
   userAgent?: string | null;
+}
+
+export interface AuditFilter {
+  action?: string;
+  actorType?: ActorType;
+  resourceType?: string;
+  riskLevel?: RiskLevel;
+  skip?: number;
+  take?: number;
+}
+
+function auditWhere(f: AuditFilter): Prisma.AuditLogWhereInput {
+  const w: Prisma.AuditLogWhereInput = {};
+  if (f.action?.trim()) w.action = { contains: f.action.trim(), mode: 'insensitive' };
+  if (f.actorType) w.actorType = f.actorType;
+  if (f.resourceType?.trim()) w.resourceType = { contains: f.resourceType.trim(), mode: 'insensitive' };
+  if (f.riskLevel) w.riskLevel = f.riskLevel;
+  return w;
+}
+
+export async function listAuditLogs(f: AuditFilter = {}) {
+  return prisma.auditLog.findMany({
+    where: auditWhere(f),
+    orderBy: { createdAt: 'desc' },
+    skip: f.skip,
+    take: f.take ?? 50,
+  });
+}
+
+export async function countAuditLogs(f: AuditFilter = {}): Promise<number> {
+  return prisma.auditLog.count({ where: auditWhere(f) });
 }
 
 export async function writeAudit(entry: AuditEntry): Promise<void> {
