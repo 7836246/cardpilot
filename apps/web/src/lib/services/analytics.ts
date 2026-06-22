@@ -40,3 +40,28 @@ export async function revenueTrend(days = 14): Promise<DayBucket[]> {
   }
   return [...buckets.values()];
 }
+
+export interface TopProduct {
+  productId: string;
+  name: string;
+  qty: number;
+  revenueCents: number;
+}
+
+/** Best-selling products (by revenue) among delivered orders over the last `days`. */
+export async function topProducts(days = 30, limit = 5): Promise<TopProduct[]> {
+  const since = new Date();
+  since.setDate(since.getDate() - days);
+  const items = await prisma.orderItem.findMany({
+    where: { order: { status: 'delivered', deliveredAt: { gte: since } } },
+    select: { productId: true, productName: true, quantity: true, unitCents: true },
+  });
+  const map = new Map<string, TopProduct>();
+  for (const it of items) {
+    const m = map.get(it.productId) ?? { productId: it.productId, name: it.productName, qty: 0, revenueCents: 0 };
+    m.qty += it.quantity;
+    m.revenueCents += it.unitCents * it.quantity;
+    map.set(it.productId, m);
+  }
+  return [...map.values()].sort((a, b) => b.revenueCents - a.revenueCents).slice(0, limit);
+}

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { prisma } from '@cardpilot/db';
 import { requireAdminPage } from '@/lib/auth';
 import { listLowStock } from '@/lib/services/product';
-import { revenueTrend } from '@/lib/services/analytics';
+import { revenueTrend, topProducts } from '@/lib/services/analytics';
 import { RevenueChart } from '@/components/chart';
 import { yuan } from '@/lib/format';
 
@@ -31,6 +31,7 @@ export default async function Dashboard() {
   const trend = await revenueTrend(14);
   const trendRevenue = trend.reduce((s, d) => s + d.revenueCents, 0);
   const trendOrders = trend.reduce((s, d) => s + d.orderCount, 0);
+  const top = await topProducts(30, 5);
 
   return (
     <div className="container">
@@ -52,6 +53,30 @@ export default async function Dashboard() {
         </div>
         <RevenueChart data={trend} />
       </div>
+
+      {top.length > 0 && (
+        <div className="card">
+          <h3>热销商品（近 30 天）</h3>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>商品</th>
+                <th>销量</th>
+                <th className="right">营收</th>
+              </tr>
+            </thead>
+            <tbody>
+              {top.map((t) => (
+                <tr key={t.productId}>
+                  <td>{t.name}</td>
+                  <td>{t.qty}</td>
+                  <td className="right">{yuan(t.revenueCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {lowStock.length > 0 && (
         <div className="card" style={{ borderColor: 'rgba(241,196,15,0.4)' }}>
