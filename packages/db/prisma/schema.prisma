@@ -161,6 +161,7 @@ model Order {
   inventoryItems InventoryItem[]
   payments       Payment[]
   notifications  Notification[]
+  notes          OrderNote[]
 
   @@index([status])
   @@index([email])
@@ -179,6 +180,18 @@ model OrderItem {
 
   @@index([orderId])
   @@map("order_items")
+}
+
+model OrderNote {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  body      String
+  author    String   @default("admin")
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@map("order_notes")
 }
 
 model Delivery {

@@ -203,6 +203,17 @@ export async function refundOrder(orderId: string) {
   });
 }
 
+export async function addOrderNote(orderId: string, body: string) {
+  if (!body.trim()) throw Errors.validation('备注不能为空');
+  const order = await prisma.order.findUnique({ where: { id: orderId } });
+  if (!order) throw Errors.notFound('订单不存在');
+  return prisma.orderNote.create({ data: { orderId, body: body.trim() } });
+}
+
+export async function listOrderNotes(orderId: string) {
+  return prisma.orderNote.findMany({ where: { orderId }, orderBy: { createdAt: 'desc' } });
+}
+
 export async function getOrder(idOrNo: string) {
   const order = await prisma.order.findFirst({
     where: { OR: [{ id: idOrNo }, { orderNo: idOrNo }] },

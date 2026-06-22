@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireAdminPage } from '@/lib/auth';
-import { getOrder, revealDeliveredPayloads } from '@/lib/services/order';
+import { getOrder, listOrderNotes, revealDeliveredPayloads } from '@/lib/services/order';
 import { listOrderNotifications } from '@/lib/services/notification';
-import { cancelOrderAction, markPaidAction, refundOrderAction } from '@/app/actions';
+import { addOrderNoteAction, cancelOrderAction, markPaidAction, refundOrderAction } from '@/app/actions';
 import { OrderStatusBadge } from '@/components/badges';
 import { fmtDate, yuan } from '@/lib/format';
 
@@ -31,6 +31,7 @@ export default async function AdminOrderDetail({
   const delivered =
     order.status === 'delivered' ? await revealDeliveredPayloads(order) : { items: [] };
   const notifications = await listOrderNotifications(order.id);
+  const notes = await listOrderNotes(order.id);
 
   return (
     <div className="container">
@@ -121,6 +122,28 @@ export default async function AdminOrderDetail({
           ))}
         </div>
       )}
+
+      <div className="card">
+        <h3>备注</h3>
+        {notes.length === 0 && <p className="muted small">暂无备注。</p>}
+        {notes.map((n) => (
+          <div key={n.id} style={{ borderBottom: '1px solid var(--border)', padding: '8px 0' }}>
+            <div style={{ whiteSpace: 'pre-wrap' }}>{n.body}</div>
+            <div className="muted small">
+              {n.author} · {fmtDate(n.createdAt)}
+            </div>
+          </div>
+        ))}
+        <form action={addOrderNoteAction} style={{ marginTop: 10 }}>
+          <input type="hidden" name="orderId" value={order.id} />
+          <textarea className="textarea" name="body" placeholder="内部备注（仅管理员可见）" required style={{ minHeight: 70 }} />
+          <div style={{ marginTop: 8 }}>
+            <button className="btn btn-sm btn-primary" type="submit">
+              添加备注
+            </button>
+          </div>
+        </form>
+      </div>
 
       {notifications.length > 0 && (
         <div className="card">

@@ -15,7 +15,7 @@ import { prisma } from '@cardpilot/db';
 import { writeAudit } from '@/lib/audit';
 import { bulkSetStatus, createProduct, setProductStatus, updateProduct } from '@/lib/services/product';
 import { importInventory, invalidateAvailable } from '@/lib/services/inventory';
-import { cancelOrder, createOrder, markOrderPaid, refundOrder } from '@/lib/services/order';
+import { addOrderNote, cancelOrder, createOrder, markOrderPaid, refundOrder } from '@/lib/services/order';
 import { createPayment, handleWebhook } from '@/lib/services/payment';
 import { signMockEvent } from '@/lib/payments/mock';
 import { updateSettings } from '@/lib/services/settings';
@@ -254,6 +254,20 @@ export async function cancelOrderAction(formData: FormData) {
   }
   revalidatePath(`/admin/orders/${orderId}`);
   redirect(`/admin/orders/${orderId}?msg=${encodeURIComponent('订单已取消')}`);
+}
+
+export async function addOrderNoteAction(formData: FormData) {
+  await requireAdmin();
+  const orderId = String(formData.get('orderId') ?? '');
+  const body = String(formData.get('body') ?? '');
+  try {
+    await addOrderNote(orderId, body);
+    await writeAudit({ actorType: 'human', actorId: 'admin', action: 'order.note', resourceType: 'order', resourceId: orderId, riskLevel: 'low' });
+  } catch (e) {
+    redirect(`/admin/orders/${orderId}?err=${encodeURIComponent(errMsg(e, '添加备注失败'))}`);
+  }
+  revalidatePath(`/admin/orders/${orderId}`);
+  redirect(`/admin/orders/${orderId}?msg=${encodeURIComponent('备注已添加')}`);
 }
 
 export async function refundOrderAction(formData: FormData) {
